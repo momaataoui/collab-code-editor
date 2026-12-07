@@ -1,41 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import CodeEditor from './components/CodeEditor.jsx'
+import LanguageSelector from './components/LanguageSelector.jsx'
 
-// Étape 1 : page de test qui vérifie que le frontend communique avec le backend.
-// Elle sera remplacée par la page d'accueil (Create Room / Join Room) à l'étape 3.
+// Étape 2 : page de l'éditeur (sans salle ni temps réel pour l'instant).
+// À l'étape 3, cette page deviendra la "salle de collaboration",
+// et une page d'accueil (Create Room / Join Room) sera ajoutée avant.
 function App() {
-  const [health, setHealth] = useState(null)
-  const [error, setError] = useState(null)
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json()
-      })
-      .then(setHealth)
-      .catch((err) => setError(err.message))
-  }, [])
+  // État de la page :
+  // - language : le langage choisi dans la liste déroulante
+  // - code     : le contenu de l'éditeur (sera envoyé aux autres avec Socket.IO à l'étape 4)
+  const [language, setLanguage] = useState('javascript')
+  const [code, setCode] = useState("console.log('Hello World');\n")
 
   return (
-    <main className="container">
-      <h1>Collab Code Editor</h1>
+    <div className="editor-page">
+      <header className="topbar">
+        <h1 className="app-title">Collab Code Editor</h1>
+        <LanguageSelector language={language} onChange={setLanguage} />
+      </header>
 
-      {!health && !error && <p>Vérification du backend…</p>}
-
-      {error && (
-        <p className="status error">❌ Backend injoignable ({error})</p>
-      )}
-
-      {health && (
-        <ul className="status-list">
-          <li>✅ Backend : {health.status}</li>
-          <li>
-            {health.database === 'connected' ? '✅' : '❌'} MongoDB :{' '}
-            {health.database}
-          </li>
-        </ul>
-      )}
-    </main>
+      <main className="editor-area">
+        <CodeEditor language={language} code={code} onChange={setCode} />
+      </main>
+    </div>
   )
 }
 
