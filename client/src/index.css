@@ -191,3 +191,68 @@ body {
 .page-message a {
   color: #4fc1ff;
 }
+
+/* ---------- Salle : éditeur + barre latérale des participants ---------- */
+.room-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.participants {
+  width: 200px;
+  flex-shrink: 0;
+  padding: 12px 16px;
+  background: #252526;
+  border-left: 1px solid #3c3c3c;
+  overflow-y: auto;
+}
+
+.participants h2 {
+  margin: 0 0 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #bbb;
+}
+
+.participants ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.participants li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.participant-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #4ec9b0;
+}
+
+.participant-me {
+  color: #888;
+}
+
+/* Indicateur de connexion dans la barre du haut */
+.connection-status {
+  font-size: 0.85rem;
+}
+
+.connection-status.online {
+  color: #4ec9b0;
+}
+
+.connection-status.offline {
+  color: #ff6b6b;
+}

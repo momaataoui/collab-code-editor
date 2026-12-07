@@ -1,57 +1,109 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { getRoom } from '../api/rooms.js'
+import { socket } from '../socket.js'
 import { getUsername } from '../utils/username.js'
 import CodeEditor from '../components/CodeEditor.jsx'
 import LanguageSelector from '../components/LanguageSelector.jsx'
+import ParticipantsList from '../components/ParticipantsList.jsx'
 
 // Page de la salle de collaboration : /room/:roomId
-// Étape 3 : charge la salle depuis l'API et affiche l'éditeur.
-// Étape 4 : les modifications seront partagées en temps réel avec Socket.IO.
+// Étape 4 : le code, le langage et la liste des participants sont partagés
+// en temps réel avec Socket.IO.
 function RoomPage() {
   // useParams lit la partie variable de l'adresse : /room/K7M2QX -> roomId = "K7M2QX"
-  const { roomId } = useParams()
+  const { roomId: rawRoomId } = useParams()
+  const roomId = rawRoomId.toUpperCase()
   const username = getUsername()
 
-  // status : 'loading' (chargement), 'ready' (salle trouvée) ou 'error'
+  // status : 'loading' (en attente du serveur), 'ready' (salle chargée) ou 'error'
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
   const [language, setLanguage] = useState('javascript')
   const [code, setCode] = useState('')
+  const [participants, setParticipants] = useState([])
+  const [connected, setConnected] = useState(false)
+  const [socketId, setSocketId] = useState(null)
 
-  // Charge la salle depuis le backend quand la page s'ouvre (ou si roomId change)
+  // Connexion à la salle et écoute des événements du serveur
   useEffect(() => {
     if (!username) return
 
-    // "ignore" évite de mettre à jour l'état si la page a été quittée entre-temps
-    let ignore = false
+    // Appelé à la connexion ET à chaque reconnexion automatique :
+    // après une coupure, le serveur nous a retiré de la salle, il faut la rejoindre à nouveau.
+    function onConnect() {
+      setConnected(true)
+      setSocketId(socket.id)
+      socket.emit('join-room', { roomId, username })
+    }
 
-    getRoom(roomId)
-      .then((room) => {
-        if (ignore) return
-        setCode(room.code)
-        setLanguage(room.language)
-        setStatus('ready')
-      })
-      .catch((err) => {
-        if (ignore) return
-        setError(err.message)
-        setStatus('error')
-      })
+    function onDisconnect() {
+      setConnected(false)
+    }
 
+    // État actuel de la salle (code déjà tapé par les autres, langage)
+    function onRoomState(state) {
+      setCode(state.code)
+      setLanguage(state.language)
+      setStatus('ready')
+    }
+
+    // Modification faite par un autre participant.
+    // On met simplement à jour l'état React : l'éditeur affiche le nouveau code.
+    // Anti-boucle : cette mise à jour NE repasse PAS par handleCodeChange,
+    // donc elle n'est pas renvoyée au serveur (voir CodeEditor.jsx).
+    function onRemoteCodeChange(data) {
+      setCode(data.code)
+    }
+
+    function onRemoteLanguageChange(data) {
+      setLanguage(data.language)
+    }
+
+    function onRoomError(data) {
+      setError(data.message)
+      setStatus('error')
+    }
+
+    // On s'abonne aux événements AVANT d'ouvrir la connexion
+    socket.on('connect', onConnect)
+    socket.on('disconnect', onDisconnect)
+    socket.on('room-state', onRoomState)
+    socket.on('code-change', onRemoteCodeChange)
+    socket.on('language-change', onRemoteLanguageChange)
+    socket.on('participants-update', setParticipants)
+    socket.on('room-error', onRoomError)
+    socket.connect()
+
+    // Nettoyage quand on quitte la page : on se désabonne et on ferme la connexion.
+    // Le serveur reçoit "disconnect" et prévient les autres participants.
     return () => {
-      ignore = true
+      socket.off('connect', onConnect)
+      socket.off('disconnect', onDisconnect)
+      socket.off('room-state', onRoomState)
+      socket.off('code-change', onRemoteCodeChange)
+      socket.off('language-change', onRemoteLanguageChange)
+      socket.off('participants-update', setParticipants)
+      socket.off('room-error', onRoomError)
+      socket.disconnect()
     }
   }, [roomId, username])
+
+  // Appelé uniquement quand L'UTILISATEUR tape dans l'éditeur
+  function handleCodeChange(newCode) {
+    setCode(newCode)
+    socket.emit('code-change', { roomId, code: newCode })
+  }
+
+  // Appelé uniquement quand L'UTILISATEUR change le langage dans la liste
+  function handleLanguageChange(newLanguage) {
+    setLanguage(newLanguage)
+    socket.emit('language-change', { roomId, language: newLanguage })
+  }
 
   // Pas de pseudo (ex. : lien ouvert directement) -> retour à l'accueil,
   // avec l'identifiant de la salle pour pré-remplir le champ "Join Room".
   if (!username) {
     return <Navigate to="/" replace state={{ roomId }} />
-  }
-
-  if (status === 'loading') {
-    return <p className="page-message">Chargement de la salle…</p>
   }
 
   if (status === 'error') {
@@ -63,6 +115,10 @@ function RoomPage() {
     )
   }
 
+  if (status === 'loading') {
+    return <p className="page-message">Connexion à la salle…</p>
+  }
+
   return (
     <div className="editor-page">
       <header className="topbar">
@@ -70,12 +126,18 @@ function RoomPage() {
         <span className="room-badge">
           Salle : <strong>{roomId}</strong>
         </span>
-        <LanguageSelector language={language} onChange={setLanguage} />
+        <span className={`connection-status ${connected ? 'online' : 'offline'}`}>
+          {connected ? '● Connecté' : '● Déconnecté'}
+        </span>
+        <LanguageSelector language={language} onChange={handleLanguageChange} />
       </header>
 
-      <main className="editor-area">
-        <CodeEditor language={language} code={code} onChange={setCode} />
-      </main>
+      <div className="room-body">
+        <main className="editor-area">
+          <CodeEditor language={language} code={code} onChange={handleCodeChange} />
+        </main>
+        <ParticipantsList participants={participants} currentId={socketId} />
+      </div>
     </div>
   )
 }

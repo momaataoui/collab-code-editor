@@ -10,6 +10,11 @@ export default defineConfig({
     // Le frontend peut donc écrire fetch('/api/...') sans indiquer le port 5000.
     proxy: {
       '/api': 'http://localhost:5000',
+      // Connexion Socket.IO transmise au backend. "ws: true" active le passage des WebSockets.
+      '/socket.io': {
+        target: 'http://localhost:5000',
+        ws: true,
+      },
     },
   },
 })
