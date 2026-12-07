@@ -256,3 +256,17 @@ body {
 .connection-status.offline {
   color: #ff6b6b;
 }
+
+/* Indicateur de sauvegarde dans la barre du haut */
+.save-status {
+  font-size: 0.85rem;
+  color: #999;
+}
+
+.save-status.saved {
+  color: #4ec9b0;
+}
+
+.save-status.error {
+  color: #ff6b6b;
+}

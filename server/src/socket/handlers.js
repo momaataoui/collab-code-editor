@@ -5,6 +5,7 @@ import {
   getParticipants,
   getRoom,
   removeParticipant,
+  scheduleSave,
 } from './roomStore.js';
 
 // Gestion des événements Socket.IO.
@@ -21,7 +22,16 @@ import {
 //   language-change      { language }              -> langage changé par un autre participant
 //   participants-update  [{ id, username }, ...]   -> liste des connectés
 //   room-error           { message }               -> salle introuvable ou données invalides
+//   save-status          { status }                -> 'saved' ou 'error', après l'écriture dans MongoDB
 export function registerSocketHandlers(io) {
+  // Sauvegarde la salle dans MongoDB après une courte pause (debounce),
+  // puis prévient toute la salle du résultat.
+  function saveLater(roomId) {
+    scheduleSave(roomId, (status) => {
+      io.to(roomId).emit('save-status', { status });
+    });
+  }
+
   // "connection" se déclenche à chaque nouveau navigateur connecté.
   // "socket" représente la connexion avec CE navigateur.
   io.on('connection', (socket) => {
@@ -80,6 +90,7 @@ export function registerSocketHandlers(io) {
       // socket.to(...) : envoie à tous les membres de la salle SAUF l'expéditeur
       // (il a déjà ce code dans son éditeur).
       socket.to(socket.data.roomId).emit('code-change', { code: data.code });
+      saveLater(socket.data.roomId);
     });
 
     socket.on('language-change', (data) => {
@@ -88,6 +99,7 @@ export function registerSocketHandlers(io) {
 
       room.language = data.language;
       socket.to(socket.data.roomId).emit('language-change', { language: data.language });
+      saveLater(socket.data.roomId);
     });
 
     socket.on('disconnect', () => {

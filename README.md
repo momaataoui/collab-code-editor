@@ -78,9 +78,22 @@ Ouvrir <http://localhost:5173>, saisir un pseudonyme et cliquer sur **Create Roo
 | `language-change`     | client → serveur → les autres | `{ roomId, language }`   | Partager le changement de langage            |
 | `participants-update` | serveur → toute la salle      | `[{ id, username }]`     | Liste des participants connectés             |
 | `room-error`          | serveur → client              | `{ message }`            | Salle introuvable ou données invalides       |
+| `save-status`         | serveur → toute la salle      | `{ status }`             | `saved` ou `error` après l'écriture en base  |
 | `disconnect`          | automatique                   |                          | Départ d'un participant                      |
 
 **Anti-boucle :** une modification reçue du serveur met seulement à jour l'état React ; Monaco n'appelle pas `onChange` pour ces mises à jour, donc elle n'est jamais renvoyée. Côté serveur, `socket.to(roomId)` diffuse à tous les membres de la salle **sauf** l'expéditeur.
+
+## Sauvegarde automatique
+
+Le serveur garde le code de chaque salle ouverte en mémoire et l'écrit dans MongoDB avec un **debounce** : la sauvegarde a lieu 1,5 s après la dernière modification, et non à chaque frappe (taper 50 caractères d'affilée = une seule écriture).
+
+| Situation                                 | Sauvegarde                                   |
+| ----------------------------------------- | -------------------------------------------- |
+| Modification du code ou du langage        | 1,5 s après la dernière modification         |
+| Départ du dernier participant de la salle | Immédiate, avant de libérer la mémoire       |
+| Arrêt du serveur (Ctrl+C)                 | Immédiate, pour toutes les salles en attente |
+
+En rejoignant une salle, le code et le langage sont chargés depuis MongoDB. L'indicateur « Sauvegarde… / ✓ Sauvegardé » de la barre du haut suit l'événement `save-status`.
 
 ## Limites connues (synchronisation simple)
 
@@ -88,7 +101,7 @@ Le MVP envoie le **document complet** à chaque modification. Ce choix est simpl
 
 - **Modifications simultanées sur la même zone :** si deux personnes tapent au même endroit au même instant, la dernière version reçue par le serveur écrase l'autre et quelques caractères peuvent être perdus. Une synchronisation avancée nécessiterait un algorithme OT ou CRDT (ex. : Yjs), volontairement exclu du MVP.
 - **Coupure réseau :** ce qui est tapé pendant une déconnexion est remplacé par le code du serveur à la reconnexion.
-- **Pas encore de sauvegarde en base (étape 5) :** si tous les participants quittent la salle, le code tapé est perdu.
+- **Arrêt brutal du serveur :** en cas de plantage (et non d'un arrêt normal avec Ctrl+C), les modifications des 1,5 dernières secondes, pas encore écrites dans MongoDB, sont perdues.
 
 ## Feuille de route
 
@@ -96,5 +109,5 @@ Le MVP envoie le **document complet** à chaque modification. Ce choix est simpl
 - [x] Étape 2 — Interface de l'éditeur (Monaco)
 - [x] Étape 3 — Gestion des salles
 - [x] Étape 4 — Socket.IO et collaboration
-- [ ] Étape 5 — Sauvegarde MongoDB
+- [x] Étape 5 — Sauvegarde MongoDB
 - [ ] Étape 6 — Tests et présentation

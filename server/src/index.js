@@ -6,6 +6,7 @@ import { Server } from 'socket.io';
 import { connectDB, isDBConnected } from './config/db.js';
 import roomsRouter from './routes/rooms.js';
 import { registerSocketHandlers } from './socket/handlers.js';
+import { saveAllRooms } from './socket/roomStore.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -41,5 +42,18 @@ async function start() {
     console.log(`🚀 Serveur lancé sur http://localhost:${PORT}`);
   });
 }
+
+// Arrêt du serveur (Ctrl+C) : on sauvegarde les salles en attente avant de quitter,
+// pour ne pas perdre les dernières modifications pas encore écrites dans MongoDB.
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('⏳ Arrêt du serveur : sauvegarde des salles en cours…');
+  await saveAllRooms();
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 
 start();

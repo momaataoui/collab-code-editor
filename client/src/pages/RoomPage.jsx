@@ -6,6 +6,13 @@ import CodeEditor from '../components/CodeEditor.jsx'
 import LanguageSelector from '../components/LanguageSelector.jsx'
 import ParticipantsList from '../components/ParticipantsList.jsx'
 
+// Texte de l'indicateur de sauvegarde selon l'état
+const SAVE_LABELS = {
+  saving: 'Sauvegarde…',
+  saved: '✓ Sauvegardé',
+  error: '⚠ Erreur de sauvegarde',
+}
+
 // Page de la salle de collaboration : /room/:roomId
 // Étape 4 : le code, le langage et la liste des participants sont partagés
 // en temps réel avec Socket.IO.
@@ -23,6 +30,8 @@ function RoomPage() {
   const [participants, setParticipants] = useState([])
   const [connected, setConnected] = useState(false)
   const [socketId, setSocketId] = useState(null)
+  // saveStatus : 'saving' (modifications en attente), 'saved' ou 'error'
+  const [saveStatus, setSaveStatus] = useState('saved')
 
   // Connexion à la salle et écoute des événements du serveur
   useEffect(() => {
@@ -45,6 +54,7 @@ function RoomPage() {
       setCode(state.code)
       setLanguage(state.language)
       setStatus('ready')
+      setSaveStatus('saved')
     }
 
     // Modification faite par un autre participant.
@@ -53,10 +63,17 @@ function RoomPage() {
     // donc elle n'est pas renvoyée au serveur (voir CodeEditor.jsx).
     function onRemoteCodeChange(data) {
       setCode(data.code)
+      setSaveStatus('saving') // le serveur va sauvegarder cette modification
     }
 
     function onRemoteLanguageChange(data) {
       setLanguage(data.language)
+      setSaveStatus('saving')
+    }
+
+    // Le serveur a écrit la salle dans MongoDB (ou a échoué)
+    function onSaveStatus(data) {
+      setSaveStatus(data.status)
     }
 
     function onRoomError(data) {
@@ -72,6 +89,7 @@ function RoomPage() {
     socket.on('language-change', onRemoteLanguageChange)
     socket.on('participants-update', setParticipants)
     socket.on('room-error', onRoomError)
+    socket.on('save-status', onSaveStatus)
     socket.connect()
 
     // Nettoyage quand on quitte la page : on se désabonne et on ferme la connexion.
@@ -84,6 +102,7 @@ function RoomPage() {
       socket.off('language-change', onRemoteLanguageChange)
       socket.off('participants-update', setParticipants)
       socket.off('room-error', onRoomError)
+      socket.off('save-status', onSaveStatus)
       socket.disconnect()
     }
   }, [roomId, username])
@@ -91,12 +110,14 @@ function RoomPage() {
   // Appelé uniquement quand L'UTILISATEUR tape dans l'éditeur
   function handleCodeChange(newCode) {
     setCode(newCode)
+    setSaveStatus('saving')
     socket.emit('code-change', { roomId, code: newCode })
   }
 
   // Appelé uniquement quand L'UTILISATEUR change le langage dans la liste
   function handleLanguageChange(newLanguage) {
     setLanguage(newLanguage)
+    setSaveStatus('saving')
     socket.emit('language-change', { roomId, language: newLanguage })
   }
 
@@ -129,6 +150,7 @@ function RoomPage() {
         <span className={`connection-status ${connected ? 'online' : 'offline'}`}>
           {connected ? '● Connecté' : '● Déconnecté'}
         </span>
+        <span className={`save-status ${saveStatus}`}>{SAVE_LABELS[saveStatus]}</span>
         <LanguageSelector language={language} onChange={handleLanguageChange} />
       </header>
 
