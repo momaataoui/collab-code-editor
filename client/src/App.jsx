@@ -1,28 +1,18 @@
-import { useState } from 'react'
-import CodeEditor from './components/CodeEditor.jsx'
-import LanguageSelector from './components/LanguageSelector.jsx'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import HomePage from './pages/HomePage.jsx'
+import RoomPage from './pages/RoomPage.jsx'
 
-// Étape 2 : page de l'éditeur (sans salle ni temps réel pour l'instant).
-// À l'étape 3, cette page deviendra la "salle de collaboration",
-// et une page d'accueil (Create Room / Join Room) sera ajoutée avant.
+// Routage : associe chaque adresse (URL) à une page.
+// - "/"              -> page d'accueil (Create Room / Join Room)
+// - "/room/K7M2QX"   -> salle de collaboration
+// - toute autre adresse -> retour à l'accueil
 function App() {
-  // État de la page :
-  // - language : le langage choisi dans la liste déroulante
-  // - code     : le contenu de l'éditeur (sera envoyé aux autres avec Socket.IO à l'étape 4)
-  const [language, setLanguage] = useState('javascript')
-  const [code, setCode] = useState("console.log('Hello World');\n")
-
   return (
-    <div className="editor-page">
-      <header className="topbar">
-        <h1 className="app-title">Collab Code Editor</h1>
-        <LanguageSelector language={language} onChange={setLanguage} />
-      </header>
-
-      <main className="editor-area">
-        <CodeEditor language={language} code={code} onChange={setCode} />
-      </main>
-    </div>
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/room/:roomId" element={<RoomPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   )
 }
 

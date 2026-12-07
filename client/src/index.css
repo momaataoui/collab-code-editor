@@ -59,3 +59,135 @@ body {
   flex: 1;
   min-height: 0;
 }
+
+.room-badge {
+  font-size: 0.9rem;
+  color: #bbb;
+}
+
+.room-badge strong {
+  color: #e6e6e6;
+  font-family: Consolas, 'Courier New', monospace;
+  letter-spacing: 0.1em;
+}
+
+/* ---------- Page d'accueil ---------- */
+.home-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 16px;
+}
+
+.home-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 380px;
+  padding: 32px;
+  background: #252526;
+  border: 1px solid #3c3c3c;
+  border-radius: 8px;
+}
+
+.home-card h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  text-align: center;
+}
+
+.home-subtitle {
+  margin: -8px 0 8px;
+  text-align: center;
+  color: #999;
+  font-size: 0.9rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.field input {
+  padding: 10px;
+  background: #3c3c3c;
+  color: #e6e6e6;
+  border: 1px solid #555;
+  border-radius: 4px;
+  font-size: 1rem;
+}
+
+.field input:focus {
+  outline: 2px solid #0e639c;
+  border-color: transparent;
+}
+
+.room-id-input {
+  text-transform: uppercase;
+  font-family: Consolas, 'Courier New', monospace;
+  letter-spacing: 0.15em;
+}
+
+.join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.btn {
+  padding: 10px;
+  background: #3c3c3c;
+  color: #e6e6e6;
+  border: 1px solid #555;
+  border-radius: 4px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  background: #4a4a4a;
+}
+
+.btn-primary {
+  background: #0e639c;
+  border-color: #0e639c;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #1177bb;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.divider {
+  text-align: center;
+  color: #777;
+  font-size: 0.85rem;
+}
+
+.error-message {
+  margin: 0;
+  color: #ff6b6b;
+  text-align: center;
+}
+
+/* Messages plein écran (chargement, salle introuvable) */
+.page-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-top: 20vh;
+  text-align: center;
+}
+
+.page-message a {
+  color: #4fc1ff;
+}

@@ -45,7 +45,7 @@ Ouvrir http://localhost:5173 : la page doit afficher « Backend : ok » et « Mo
 
 - [x] Étape 1 — Initialisation (React, Express, MongoDB)
 - [x] Étape 2 — Interface de l'éditeur (Monaco)
-- [ ] Étape 3 — Gestion des salles
+- [x] Étape 3 — Gestion des salles
 - [ ] Étape 4 — Socket.IO et collaboration
 - [ ] Étape 5 — Sauvegarde MongoDB
 - [ ] Étape 6 — Tests et présentation
