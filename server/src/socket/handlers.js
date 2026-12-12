@@ -1,6 +1,8 @@
+import * as Y from 'yjs';
 import { LANGUAGES } from '../models/Room.js';
 import {
   addParticipant,
+  applyYjsUpdate,
   getOrLoadRoom,
   getParticipants,
   getRoom,
@@ -8,18 +10,23 @@ import {
   scheduleSave,
 } from './roomStore.js';
 
+const MAX_CODE_LENGTH = 100_000;
+const MAX_UPDATE_BYTES = 200_000;
+
 // Gestion des événements Socket.IO.
 //
 // Événements reçus du client :
 //   join-room        { roomId, username }  -> entrer dans une salle
 //   code-change      { roomId, code }      -> nouveau contenu de l'éditeur
 //   language-change  { roomId, language }  -> nouveau langage
+//   cursor-change    { roomId, position }  -> position du curseur { lineNumber, column }
 //   disconnect                             -> automatique (onglet fermé, réseau coupé)
 //
 // Événements envoyés au client :
 //   room-state           { code, language }        -> état actuel, envoyé au nouvel arrivant
-//   code-change          { code }                  -> modification d'un autre participant
+//   code-change          { code, username }        -> modification d'un autre participant
 //   language-change      { language }              -> langage changé par un autre participant
+//   cursor-change        { id, username, position }-> curseur d'un autre participant
 //   participants-update  [{ id, username }, ...]   -> liste des connectés
 //   room-error           { message }               -> salle introuvable ou données invalides
 //   save-status          { status }                -> 'saved' ou 'error', après l'écriture dans MongoDB
@@ -72,8 +79,12 @@ export function registerSocketHandlers(io) {
       socket.join(roomId);
       addParticipant(roomId, socket.id, username);
 
-      // Au nouvel arrivant seulement : le code et le langage actuels de la salle
-      socket.emit('room-state', { code: room.code, language: room.language });
+      // Au nouvel arrivant seulement : le code, le langage et l'état Yjs actuels
+      socket.emit('room-state', {
+        code: room.code,
+        language: room.language,
+        yjsState: Array.from(Y.encodeStateAsUpdate(room.ydoc)),
+      });
 
       // À toute la salle (nouvel arrivant compris) : la liste des participants
       io.to(roomId).emit('participants-update', getParticipants(roomId));
@@ -81,16 +92,89 @@ export function registerSocketHandlers(io) {
       console.log(`👋 ${username} a rejoint la salle ${roomId}`);
     });
 
+    socket.on('yjs-update', (data) => {
+      const room = getJoinedRoom(socket, data);
+      const rawUpdate = data?.update;
+      if (!room || !rawUpdate) return;
+
+      const isValidBytes =
+        Array.isArray(rawUpdate) ||
+        rawUpdate instanceof Uint8Array ||
+        Buffer.isBuffer(rawUpdate);
+      if (!isValidBytes || rawUpdate.length > MAX_UPDATE_BYTES) return;
+
+      try {
+        applyYjsUpdate(socket.data.roomId, rawUpdate);
+      } catch (error) {
+        console.error('❌ Mise à jour Yjs invalide :', error.message);
+        return;
+      }
+
+      socket.to(socket.data.roomId).emit('yjs-update', {
+        update: rawUpdate,
+        username: socket.data.username,
+      });
+      saveLater(socket.data.roomId);
+    });
+
+    socket.on('mouse-move', (data) => {
+      const room = getJoinedRoom(socket, data);
+      const x = data?.x;
+      const y = data?.y;
+      if (
+        !room ||
+        typeof x !== 'number' ||
+        typeof y !== 'number' ||
+        x < 0 ||
+        x > 1 ||
+        y < 0 ||
+        y > 1
+      ) {
+        return;
+      }
+
+      socket.to(socket.data.roomId).emit('mouse-move', {
+        id: socket.id,
+        username: socket.data.username,
+        x,
+        y,
+      });
+    });
+
     socket.on('code-change', (data) => {
       const room = getJoinedRoom(socket, data);
-      if (!room || typeof data.code !== 'string') return;
+      if (!room || typeof data.code !== 'string' || data.code.length > MAX_CODE_LENGTH) return;
 
       room.code = data.code;
 
       // socket.to(...) : envoie à tous les membres de la salle SAUF l'expéditeur
       // (il a déjà ce code dans son éditeur).
-      socket.to(socket.data.roomId).emit('code-change', { code: data.code });
+      socket.to(socket.data.roomId).emit('code-change', {
+        code: data.code,
+        username: socket.data.username,
+      });
       saveLater(socket.data.roomId);
+    });
+
+    socket.on('cursor-change', (data) => {
+      const room = getJoinedRoom(socket, data);
+      const pos = data?.position;
+      if (
+        !room ||
+        !pos ||
+        !Number.isInteger(pos.lineNumber) ||
+        !Number.isInteger(pos.column) ||
+        pos.lineNumber < 1 ||
+        pos.column < 1
+      ) {
+        return;
+      }
+
+      socket.to(socket.data.roomId).emit('cursor-change', {
+        id: socket.id,
+        username: socket.data.username,
+        position: { lineNumber: pos.lineNumber, column: pos.column },
+      });
     });
 
     socket.on('language-change', (data) => {

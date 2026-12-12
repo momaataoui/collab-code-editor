@@ -56,8 +56,10 @@ body {
 
 /* flex: 1 = l'éditeur occupe toute la hauteur restante sous la barre */
 .editor-area {
+  position: relative;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .room-badge {
@@ -269,4 +271,105 @@ body {
 
 .save-status.error {
   color: #ff6b6b;
+}
+
+/* Boutons d'action dans la barre du haut */
+.room-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-btn {
+  padding: 4px 10px;
+  background: #3c3c3c;
+  color: #e6e6e6;
+  border: 1px solid #555;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.topbar-btn:hover {
+  background: #4a4a4a;
+}
+
+.topbar-btn-leave {
+  border-color: #6b3333;
+  color: #ff8f8f;
+}
+
+.topbar-btn-leave:hover {
+  background: #5a2828;
+}
+
+/* Indicateur de frappe dans la barre latérale */
+.typing-indicator {
+  margin: 14px 0 0;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: #4ec9b0;
+}
+
+/* Curseurs distants dans Monaco Editor */
+.remote-cursor-caret {
+  border-left: 2px solid #4ec9b0;
+  margin-left: -1px;
+}
+
+.remote-cursor-0 { border-left-color: #4ec9b0; }
+.remote-cursor-1 { border-left-color: #4fc1ff; }
+.remote-cursor-2 { border-left-color: #ce9178; }
+.remote-cursor-3 { border-left-color: #dcdcaa; }
+.remote-cursor-4 { border-left-color: #c586c0; }
+.remote-cursor-5 { border-left-color: #9cdcfe; }
+
+.remote-cursor-label {
+  padding: 0 5px;
+  margin-left: 2px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #1e1e1e !important;
+  pointer-events: none;
+}
+
+.remote-cursor-label-0 { background: #4ec9b0; }
+.remote-cursor-label-1 { background: #4fc1ff; }
+.remote-cursor-label-2 { background: #ce9178; }
+.remote-cursor-label-3 { background: #dcdcaa; }
+.remote-cursor-label-4 { background: #c586c0; }
+.remote-cursor-label-5 { background: #9cdcfe; }
+
+/* Pointeurs souris distants superposés sur l'éditeur */
+.remote-mouse {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+  transition: left 60ms linear, top 60ms linear;
+}
+
+.remote-mouse-arrow {
+  display: block;
+  flex-shrink: 0;
+}
+
+.remote-mouse-label {
+  margin-top: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #1e1e1e;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }

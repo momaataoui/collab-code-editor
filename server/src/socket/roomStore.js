@@ -1,3 +1,4 @@
+import * as Y from 'yjs';
 import Room from '../models/Room.js';
 
 // Mémoire du serveur : l'état "en direct" de chaque salle ouverte.
@@ -42,9 +43,14 @@ export async function getOrLoadRoom(roomId) {
   // Pendant la lecture en base, un autre participant a pu charger la même salle :
   // on garde alors la version déjà en mémoire.
   if (!rooms.has(roomId)) {
+    const ydoc = new Y.Doc();
+    if (doc.code) {
+      ydoc.getText('monaco').insert(0, doc.code);
+    }
     rooms.set(roomId, {
       code: doc.code,
       language: doc.language,
+      ydoc,
       participants: new Map(),
       dirty: false,
       saveTimer: null,
@@ -52,6 +58,16 @@ export async function getOrLoadRoom(roomId) {
     });
   }
   return rooms.get(roomId);
+}
+
+// Applique une mise à jour CRDT Yjs à la salle et synchronise room.code pour MongoDB.
+export function applyYjsUpdate(roomId, update) {
+  const room = rooms.get(roomId);
+  if (!room) return null;
+
+  Y.applyUpdate(room.ydoc, new Uint8Array(update));
+  room.code = room.ydoc.getText('monaco').toString();
+  return room;
 }
 
 // Renvoie l'état d'une salle ouverte (ou undefined si elle n'est pas en mémoire).
@@ -75,6 +91,7 @@ export function removeParticipant(roomId, socketId) {
   // Plus personne : on annule le debounce et on sauvegarde tout de suite
   clearTimeout(room.saveTimer);
   rooms.delete(roomId);
+  room.ydoc?.destroy();
 
   const lastSave = room.dirty ? saveRoom(roomId, room) : room.savePromise;
   if (lastSave) {

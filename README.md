@@ -1,8 +1,17 @@
 # Collab Code Editor
 
-Éditeur de code collaboratif en temps réel (stack MERN + Socket.IO + Monaco Editor). Projet académique, MVP.
+Éditeur de code collaboratif en temps réel (stack MERN + Socket.IO + Yjs CRDT + Monaco Editor). Projet académique.
 
-Plusieurs utilisateurs rejoignent une même salle grâce à un identifiant (ex. : `K7M2QX`) et modifient ensemble le même code, en voyant les changements des autres presque instantanément.
+Plusieurs utilisateurs rejoignent une même salle grâce à un identifiant (ex. : `K7M2QX`) et modifient ensemble le même code simultanément sans conflit, tout en voyant les curseurs, les pointeurs souris et l'activité des autres participants en temps réel.
+
+## Fonctionnalités principales
+
+- **Édition collaborative sans conflit (CRDT Yjs)** : fusion déterministe des frappes simultanées avec préservation du curseur local.
+- **Curseurs et pointeurs souris en temps réel** : chaque participant possède une couleur dédiée partagée entre la liste des participants, son curseur texte (avec badge de nom) et son pointeur souris en direct.
+- **Indicateur de frappe** : affiche quel participant est en train d'écrire.
+- **Coloration syntaxique multi-langages** : JavaScript, Python, Java (Monaco Editor embarqué hors ligne).
+- **Actions rapides** : copier le lien de la salle, télécharger le code (`.js`, `.py`, `.java`), quitter la salle.
+- **Sauvegarde automatique MongoDB** : persistance avec debounce et sauvegarde immédiate au départ du dernier participant ou à l'arrêt du serveur.
 
 ## Structure
 
@@ -15,14 +24,16 @@ collab-code-editor/
 │   │   ├── monaco-setup.js          # Charge Monaco depuis node_modules (fonctionne hors ligne)
 │   │   ├── socket.js                # Connexion Socket.IO
 │   │   ├── api/rooms.js             # Appels à l'API REST (créer / récupérer une salle)
-│   │   ├── utils/username.js        # Mémorise le pseudonyme (sessionStorage)
+│   │   ├── utils/
+│   │   │   ├── username.js          # Mémorise le pseudonyme (sessionStorage)
+│   │   │   └── colors.js            # Couleurs déterministes par participant
 │   │   ├── pages/
 │   │   │   ├── HomePage.jsx         # Accueil : pseudo, Create Room, Join Room
-│   │   │   └── RoomPage.jsx         # Salle : éditeur + participants, temps réel
+│   │   │   └── RoomPage.jsx         # Salle : Yjs, éditeur, pointeurs souris, actions
 │   │   ├── components/
-│   │   │   ├── CodeEditor.jsx       # Monaco Editor
+│   │   │   ├── CodeEditor.jsx       # Monaco Editor lié à Y.Text + curseurs distants
 │   │   │   ├── LanguageSelector.jsx # JavaScript / Python / Java
-│   │   │   └── ParticipantsList.jsx # Barre latérale des participants
+│   │   │   └── ParticipantsList.jsx # Barre latérale des participants + frappe
 │   │   └── index.css
 │   └── vite.config.js               # Proxy /api et /socket.io -> backend
 └── server/                          # Backend Node.js / Express + Socket.IO — port 5000
@@ -33,8 +44,11 @@ collab-code-editor/
     │   ├── routes/rooms.js          # API REST des salles
     │   ├── utils/generateRoomId.js  # Identifiant de salle à 6 caractères
     │   └── socket/
-    │       ├── handlers.js          # Événements Socket.IO
-    │       └── roomStore.js         # État en mémoire des salles ouvertes
+    │       ├── handlers.js          # Événements Socket.IO (Yjs, curseurs, souris)
+    │       └── roomStore.js         # État en mémoire (Y.Doc + debounce MongoDB)
+    ├── tests/
+    │   ├── generateRoomId.test.js   # Tests unitaires sur la génération d'identifiants
+    │   └── roomStore.test.js        # Tests unitaires sur le store, le debounce et Yjs
     └── .env.example                 # Variables d'environnement à copier en .env
 ```
 
@@ -60,32 +74,47 @@ npm run dev               # http://localhost:5173
 
 Ouvrir <http://localhost:5173>, saisir un pseudonyme et cliquer sur **Create Room**. Pour tester la collaboration, rejoindre la même salle depuis un deuxième onglet (ou une fenêtre de navigation privée) avec un autre pseudonyme.
 
+## Tests et vérifications
+
+```bash
+# Tests unitaires backend (node:test)
+cd server
+npm test
+
+# Lint et build frontend
+cd client
+npm run lint
+npm run build
+```
+
 ## API REST
 
 | Méthode | Route                | Rôle                | Réponse                                          |
-| ------- | -------------------- | ------------------- | ------------------------------------------------ |
+| ------- | -------------------- | -------------------- | ------------------------------------------------ |
 | `GET`   | `/api/health`        | État du serveur     | `{ status, database }`                           |
 | `POST`  | `/api/rooms`         | Créer une salle     | `201` `{ roomId }`                               |
 | `GET`   | `/api/rooms/:roomId` | Récupérer une salle | `200` `{ roomId, code, language, ... }` ou `404` |
 
 ## Événements Socket.IO
 
-| Événement             | Sens                          | Données                  | Rôle                                         |
-| --------------------- | ----------------------------- | ------------------------ | -------------------------------------------- |
-| `join-room`           | client → serveur              | `{ roomId, username }`   | Entrer dans une salle                        |
-| `room-state`          | serveur → nouvel arrivant     | `{ code, language }`     | Code et langage actuels de la salle          |
-| `code-change`         | client → serveur → les autres | `{ roomId, code }`       | Partager une modification du code            |
-| `language-change`     | client → serveur → les autres | `{ roomId, language }`   | Partager le changement de langage            |
-| `participants-update` | serveur → toute la salle      | `[{ id, username }]`     | Liste des participants connectés             |
-| `room-error`          | serveur → client              | `{ message }`            | Salle introuvable ou données invalides       |
-| `save-status`         | serveur → toute la salle      | `{ status }`             | `saved` ou `error` après l'écriture en base  |
-| `disconnect`          | automatique                   |                          | Départ d'un participant                      |
+| Événement             | Sens                          | Données                           | Rôle                                         |
+| --------------------- | ----------------------------- | --------------------------------- | -------------------------------------------- |
+| `join-room`           | client → serveur              | `{ roomId, username }`            | Entrer dans une salle                        |
+| `room-state`          | serveur → nouvel arrivant     | `{ code, language, yjsState }`    | État Yjs et langage actuels de la salle      |
+| `yjs-update`          | client → serveur → les autres | `{ roomId, update }` / `{ update, username }` | Synchronisation CRDT des modifications |
+| `cursor-change`       | client → serveur → les autres | `{ roomId, position }` / `{ id, username, position }` | Position du curseur texte |
+| `mouse-move`          | client → serveur → les autres | `{ roomId, x, y }` / `{ id, username, x, y }` | Position du pointeur souris (normalisée 0..1) |
+| `language-change`     | client → serveur → les autres | `{ roomId, language }`            | Partager le changement de langage            |
+| `participants-update` | serveur → toute la salle      | `[{ id, username }]`              | Liste des participants connectés             |
+| `room-error`          | serveur → client              | `{ message }`                     | Salle introuvable ou données invalides       |
+| `save-status`         | serveur → toute la salle      | `{ status }`                      | `saved` ou `error` après l'écriture en base  |
+| `disconnect`          | automatique                   |                                   | Départ d'un participant                      |
 
-**Anti-boucle :** une modification reçue du serveur met seulement à jour l'état React ; Monaco n'appelle pas `onChange` pour ces mises à jour, donc elle n'est jamais renvoyée. Côté serveur, `socket.to(roomId)` diffuse à tous les membres de la salle **sauf** l'expéditeur.
+**Anti-boucle :** côté client, les mises à jour Yjs distantes sont appliquées avec l'origine `'remote'` et un drapeau `isApplyingRemoteRef` empêche Monaco de réémettre les patchs reçus. Côté serveur, `socket.to(roomId)` diffuse à tous les membres de la salle **sauf** l'expéditeur.
 
 ## Sauvegarde automatique
 
-Le serveur garde le code de chaque salle ouverte en mémoire et l'écrit dans MongoDB avec un **debounce** : la sauvegarde a lieu 1,5 s après la dernière modification, et non à chaque frappe (taper 50 caractères d'affilée = une seule écriture).
+Le serveur garde le `Y.Doc` et le code de chaque salle ouverte en mémoire et les écrit dans MongoDB avec un **debounce** : la sauvegarde a lieu 1,5 s après la dernière modification, et non à chaque frappe.
 
 | Situation                                 | Sauvegarde                                   |
 | ----------------------------------------- | -------------------------------------------- |
@@ -93,14 +122,11 @@ Le serveur garde le code de chaque salle ouverte en mémoire et l'écrit dans Mo
 | Départ du dernier participant de la salle | Immédiate, avant de libérer la mémoire       |
 | Arrêt du serveur (Ctrl+C)                 | Immédiate, pour toutes les salles en attente |
 
-En rejoignant une salle, le code et le langage sont chargés depuis MongoDB. L'indicateur « Sauvegarde… / ✓ Sauvegardé » de la barre du haut suit l'événement `save-status`.
+En rejoignant une salle, l'état est chargé depuis MongoDB. L'indicateur « Sauvegarde… / ✓ Sauvegardé » de la barre du haut suit l'événement `save-status`.
 
-## Limites connues (synchronisation simple)
+## Architecture CRDT et limites connues
 
-Le MVP envoie le **document complet** à chaque modification. Ce choix est simple et suffisant pour un usage normal, mais il a des limites :
-
-- **Modifications simultanées sur la même zone :** si deux personnes tapent au même endroit au même instant, la dernière version reçue par le serveur écrase l'autre et quelques caractères peuvent être perdus. Une synchronisation avancée nécessiterait un algorithme OT ou CRDT (ex. : Yjs), volontairement exclu du MVP.
-- **Coupure réseau :** ce qui est tapé pendant une déconnexion est remplacé par le code du serveur à la reconnexion.
+- **Édition simultanée sans conflit :** grâce à **Yjs**, deux utilisateurs peuvent taper au même instant (y compris sur la même ligne) sans perte ni écrasement.
 - **Arrêt brutal du serveur :** en cas de plantage (et non d'un arrêt normal avec Ctrl+C), les modifications des 1,5 dernières secondes, pas encore écrites dans MongoDB, sont perdues.
 
 ## Feuille de route
@@ -110,4 +136,4 @@ Le MVP envoie le **document complet** à chaque modification. Ce choix est simpl
 - [x] Étape 3 — Gestion des salles
 - [x] Étape 4 — Socket.IO et collaboration
 - [x] Étape 5 — Sauvegarde MongoDB
-- [ ] Étape 6 — Tests et présentation
+- [x] Étape 6 — Tests automatisés, CRDT Yjs, curseurs/souris et présentation

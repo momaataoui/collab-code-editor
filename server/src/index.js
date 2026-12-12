@@ -27,6 +27,12 @@ app.get('/api/health', (req, res) => {
 // Routes des salles : POST /api/rooms et GET /api/rooms/:roomId
 app.use('/api/rooms', roomsRouter);
 
+// Gestionnaire d'erreurs Express : renvoie toujours du JSON propre en cas d'erreur serveur
+app.use((err, req, res, _next) => {
+  console.error('❌ Erreur API :', err.message);
+  res.status(500).json({ message: 'Erreur interne du serveur' });
+});
+
 // Un seul serveur HTTP partagé par Express (API REST) et Socket.IO (temps réel),
 // tous les deux sur le port 5000.
 const httpServer = createServer(app);

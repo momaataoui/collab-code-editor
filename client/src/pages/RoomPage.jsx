@@ -1,10 +1,18 @@
-import { useEffect, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import * as Y from 'yjs'
 import { socket } from '../socket.js'
+import { getColorIndex, getParticipantColor } from '../utils/colors.js'
 import { getUsername } from '../utils/username.js'
 import CodeEditor from '../components/CodeEditor.jsx'
 import LanguageSelector from '../components/LanguageSelector.jsx'
 import ParticipantsList from '../components/ParticipantsList.jsx'
+
+const FILE_EXTENSIONS = {
+  javascript: 'js',
+  python: 'py',
+  java: 'java',
+}
 
 // Texte de l'indicateur de sauvegarde selon l'état
 const SAVE_LABELS = {
@@ -14,31 +22,36 @@ const SAVE_LABELS = {
 }
 
 // Page de la salle de collaboration : /room/:roomId
-// Étape 4 : le code, le langage et la liste des participants sont partagés
-// en temps réel avec Socket.IO.
+// Synchronisation CRDT (Yjs) + curseurs distants + pointeurs souris en temps réel.
 function RoomPage() {
-  // useParams lit la partie variable de l'adresse : /room/K7M2QX -> roomId = "K7M2QX"
   const { roomId: rawRoomId } = useParams()
   const roomId = rawRoomId.toUpperCase()
+  const navigate = useNavigate()
   const username = getUsername()
 
   // status : 'loading' (en attente du serveur), 'ready' (salle chargée) ou 'error'
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
   const [language, setLanguage] = useState('javascript')
-  const [code, setCode] = useState('')
+  const [yText, setYText] = useState(null)
   const [participants, setParticipants] = useState([])
   const [connected, setConnected] = useState(false)
   const [socketId, setSocketId] = useState(null)
-  // saveStatus : 'saving' (modifications en attente), 'saved' ou 'error'
   const [saveStatus, setSaveStatus] = useState('saved')
+  const [copied, setCopied] = useState(false)
+  const [remoteCursors, setRemoteCursors] = useState({})
+  const [remoteMice, setRemoteMice] = useState({})
+  const [typingUser, setTypingUser] = useState('')
+
+  const ydocRef = useRef(null)
+  const typingTimerRef = useRef(null)
+  const editorAreaRef = useRef(null)
+  const lastMouseEmitRef = useRef(0)
 
   // Connexion à la salle et écoute des événements du serveur
   useEffect(() => {
     if (!username) return
 
-    // Appelé à la connexion ET à chaque reconnexion automatique :
-    // après une coupure, le serveur nous a retiré de la salle, il faut la rejoindre à nouveau.
     function onConnect() {
       setConnected(true)
       setSocketId(socket.id)
@@ -49,21 +62,43 @@ function RoomPage() {
       setConnected(false)
     }
 
-    // État actuel de la salle (code déjà tapé par les autres, langage)
+    // État initial de la salle : on reconstruit un Y.Doc local à partir de l'état Yjs du serveur
     function onRoomState(state) {
-      setCode(state.code)
+      ydocRef.current?.destroy()
+
+      const ydoc = new Y.Doc()
+      if (state.yjsState) {
+        Y.applyUpdate(ydoc, new Uint8Array(state.yjsState), 'remote')
+      } else if (state.code) {
+        ydoc.transact(() => {
+          ydoc.getText('monaco').insert(0, state.code)
+        }, 'remote')
+      }
+
+      // Chaque frappe locale produit une mise à jour Yjs envoyée au serveur
+      ydoc.on('update', (update, origin) => {
+        if (origin === 'remote') return
+        setSaveStatus('saving')
+        socket.emit('yjs-update', { roomId, update: Array.from(update) })
+      })
+
+      ydocRef.current = ydoc
+      setYText(ydoc.getText('monaco'))
       setLanguage(state.language)
       setStatus('ready')
       setSaveStatus('saved')
     }
 
-    // Modification faite par un autre participant.
-    // On met simplement à jour l'état React : l'éditeur affiche le nouveau code.
-    // Anti-boucle : cette mise à jour NE repasse PAS par handleCodeChange,
-    // donc elle n'est pas renvoyée au serveur (voir CodeEditor.jsx).
-    function onRemoteCodeChange(data) {
-      setCode(data.code)
-      setSaveStatus('saving') // le serveur va sauvegarder cette modification
+    // Mise à jour CRDT reçue d'un autre participant
+    function onRemoteYjsUpdate(data) {
+      if (!ydocRef.current || !data?.update) return
+      Y.applyUpdate(ydocRef.current, new Uint8Array(data.update), 'remote')
+      setSaveStatus('saving')
+      if (data.username) {
+        setTypingUser(data.username)
+        clearTimeout(typingTimerRef.current)
+        typingTimerRef.current = setTimeout(() => setTypingUser(''), 1500)
+      }
     }
 
     function onRemoteLanguageChange(data) {
@@ -71,7 +106,50 @@ function RoomPage() {
       setSaveStatus('saving')
     }
 
-    // Le serveur a écrit la salle dans MongoDB (ou a échoué)
+    function onRemoteCursorChange(data) {
+      setRemoteCursors((prev) => ({
+        ...prev,
+        [data.id]: {
+          id: data.id,
+          username: data.username,
+          colorIndex: getColorIndex(data.id),
+          position: data.position,
+        },
+      }))
+    }
+
+    function onRemoteMouseMove(data) {
+      setRemoteMice((prev) => ({
+        ...prev,
+        [data.id]: {
+          id: data.id,
+          username: data.username,
+          color: getParticipantColor(data.id),
+          x: data.x,
+          y: data.y,
+        },
+      }))
+    }
+
+    function onParticipantsUpdate(list) {
+      setParticipants(list)
+      const activeIds = new Set(list.map((p) => p.id))
+      setRemoteCursors((prev) => {
+        const next = {}
+        for (const [id, cursor] of Object.entries(prev)) {
+          if (activeIds.has(id)) next[id] = cursor
+        }
+        return next
+      })
+      setRemoteMice((prev) => {
+        const next = {}
+        for (const [id, mouse] of Object.entries(prev)) {
+          if (activeIds.has(id)) next[id] = mouse
+        }
+        return next
+      })
+    }
+
     function onSaveStatus(data) {
       setSaveStatus(data.status)
     }
@@ -81,48 +159,85 @@ function RoomPage() {
       setStatus('error')
     }
 
-    // On s'abonne aux événements AVANT d'ouvrir la connexion
     socket.on('connect', onConnect)
     socket.on('disconnect', onDisconnect)
     socket.on('room-state', onRoomState)
-    socket.on('code-change', onRemoteCodeChange)
+    socket.on('yjs-update', onRemoteYjsUpdate)
     socket.on('language-change', onRemoteLanguageChange)
-    socket.on('participants-update', setParticipants)
+    socket.on('cursor-change', onRemoteCursorChange)
+    socket.on('mouse-move', onRemoteMouseMove)
+    socket.on('participants-update', onParticipantsUpdate)
     socket.on('room-error', onRoomError)
     socket.on('save-status', onSaveStatus)
     socket.connect()
 
-    // Nettoyage quand on quitte la page : on se désabonne et on ferme la connexion.
-    // Le serveur reçoit "disconnect" et prévient les autres participants.
     return () => {
+      clearTimeout(typingTimerRef.current)
+      ydocRef.current?.destroy()
+      ydocRef.current = null
       socket.off('connect', onConnect)
       socket.off('disconnect', onDisconnect)
       socket.off('room-state', onRoomState)
-      socket.off('code-change', onRemoteCodeChange)
+      socket.off('yjs-update', onRemoteYjsUpdate)
       socket.off('language-change', onRemoteLanguageChange)
-      socket.off('participants-update', setParticipants)
+      socket.off('cursor-change', onRemoteCursorChange)
+      socket.off('mouse-move', onRemoteMouseMove)
+      socket.off('participants-update', onParticipantsUpdate)
       socket.off('room-error', onRoomError)
       socket.off('save-status', onSaveStatus)
       socket.disconnect()
     }
   }, [roomId, username])
 
-  // Appelé uniquement quand L'UTILISATEUR tape dans l'éditeur
-  function handleCodeChange(newCode) {
-    setCode(newCode)
-    setSaveStatus('saving')
-    socket.emit('code-change', { roomId, code: newCode })
-  }
-
-  // Appelé uniquement quand L'UTILISATEUR change le langage dans la liste
   function handleLanguageChange(newLanguage) {
     setLanguage(newLanguage)
     setSaveStatus('saving')
     socket.emit('language-change', { roomId, language: newLanguage })
   }
 
-  // Pas de pseudo (ex. : lien ouvert directement) -> retour à l'accueil,
-  // avec l'identifiant de la salle pour pré-remplir le champ "Join Room".
+  async function handleCopyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Presse-papiers indisponible (ex. contexte non sécurisé)
+    }
+  }
+
+  function handleCursorChange(position) {
+    socket.emit('cursor-change', { roomId, position })
+  }
+
+  function handleMouseMove(event) {
+    const now = Date.now()
+    if (now - lastMouseEmitRef.current < 40) return
+    lastMouseEmitRef.current = now
+
+    const rect = editorAreaRef.current?.getBoundingClientRect()
+    if (!rect || rect.width === 0 || rect.height === 0) return
+
+    const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+    const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
+    socket.emit('mouse-move', { roomId, x, y })
+  }
+
+  function handleDownload() {
+    const currentCode = yText ? yText.toString() : ''
+    const ext = FILE_EXTENSIONS[language] ?? 'txt'
+    const blob = new Blob([currentCode], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `code-${roomId}.${ext}`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function handleLeave() {
+    navigate('/')
+  }
+
   if (!username) {
     return <Navigate to="/" replace state={{ roomId }} />
   }
@@ -146,19 +261,67 @@ function RoomPage() {
         <h1 className="app-title">Collab Code Editor</h1>
         <span className="room-badge">
           Salle : <strong>{roomId}</strong>
+          <button type="button" className="topbar-btn" onClick={handleCopyLink}>
+            {copied ? '✓ Lien copié' : 'Copier le lien'}
+          </button>
         </span>
         <span className={`connection-status ${connected ? 'online' : 'offline'}`}>
           {connected ? '● Connecté' : '● Déconnecté'}
         </span>
         <span className={`save-status ${saveStatus}`}>{SAVE_LABELS[saveStatus]}</span>
-        <LanguageSelector language={language} onChange={handleLanguageChange} />
+        <div className="topbar-actions">
+          <LanguageSelector language={language} onChange={handleLanguageChange} />
+          <button type="button" className="topbar-btn" onClick={handleDownload}>
+            Télécharger
+          </button>
+          <button type="button" className="topbar-btn topbar-btn-leave" onClick={handleLeave}>
+            Quitter
+          </button>
+        </div>
       </header>
 
       <div className="room-body">
-        <main className="editor-area">
-          <CodeEditor language={language} code={code} onChange={handleCodeChange} />
+        <main className="editor-area" ref={editorAreaRef} onMouseMove={handleMouseMove}>
+          <CodeEditor
+            language={language}
+            yText={yText}
+            onCursorChange={handleCursorChange}
+            remoteCursors={Object.values(remoteCursors)}
+          />
+          {Object.values(remoteMice).map((mouse) => (
+            <div
+              key={mouse.id}
+              className="remote-mouse"
+              style={{
+                left: `${mouse.x * 100}%`,
+                top: `${mouse.y * 100}%`,
+              }}
+            >
+              <svg
+                className="remote-mouse-arrow"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <path
+                  d="M1 1l5 13 2.2-4.8L13 7 1 1z"
+                  fill={mouse.color}
+                  stroke="#1e1e1e"
+                  strokeWidth="1.2"
+                />
+              </svg>
+              <span className="remote-mouse-label" style={{ background: mouse.color }}>
+                {mouse.username}
+              </span>
+            </div>
+          ))}
         </main>
-        <ParticipantsList participants={participants} currentId={socketId} />
+        <ParticipantsList
+          participants={participants}
+          currentId={socketId}
+          typingUser={typingUser}
+        />
       </div>
     </div>
   )
