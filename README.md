@@ -6,11 +6,12 @@ Plusieurs utilisateurs rejoignent une même salle grâce à un identifiant (ex. 
 
 ## Fonctionnalités principales
 
-- **Édition collaborative sans conflit (CRDT Yjs)** : fusion déterministe des frappes simultanées avec préservation du curseur local.
+- **Édition collaborative sans conflit (CRDT Yjs)** : fusion déterministe des frappes simultanées avec préservation du curseur local et récupération des modifications hors ligne à la reconnexion.
 - **Curseurs et pointeurs souris en temps réel** : chaque participant possède une couleur dédiée partagée entre la liste des participants, son curseur texte (avec badge de nom) et son pointeur souris en direct.
 - **Indicateur de frappe** : affiche quel participant est en train d'écrire.
 - **Coloration syntaxique multi-langages** : JavaScript, Python, Java (Monaco Editor embarqué hors ligne).
-- **Actions rapides** : copier le lien de la salle, télécharger le code (`.js`, `.py`, `.java`), quitter la salle.
+- **Interface responsive et actions rapides** : mise en page adaptée aux écrans étroits, bouton pour copier le lien de la salle, télécharger le code (`.js`, `.py`, `.java`) ou quitter la salle.
+- **Validation et sécurité** : contrôle du format des identifiants de salle (6 caractères alphanumériques), limitation de création de salles (rate limiting) et vérification d'appartenance à la salle sur Socket.IO.
 - **Sauvegarde automatique MongoDB** : persistance avec debounce et sauvegarde immédiate au départ du dernier participant ou à l'arrêt du serveur.
 
 ## Structure
@@ -92,8 +93,8 @@ npm run build
 | Méthode | Route                | Rôle                | Réponse                                          |
 | ------- | -------------------- | -------------------- | ------------------------------------------------ |
 | `GET`   | `/api/health`        | État du serveur     | `{ status, database }`                           |
-| `POST`  | `/api/rooms`         | Créer une salle     | `201` `{ roomId }`                               |
-| `GET`   | `/api/rooms/:roomId` | Récupérer une salle | `200` `{ roomId, code, language, ... }` ou `404` |
+| `POST`  | `/api/rooms`         | Créer une salle     | `201` `{ roomId }` (ou `429` si limite dépassée) |
+| `GET`   | `/api/rooms/:roomId` | Récupérer une salle | `200` `{ roomId, code, language, ... }`, `400` ou `404` |
 
 ## Événements Socket.IO
 

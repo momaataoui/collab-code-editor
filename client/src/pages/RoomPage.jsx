@@ -62,9 +62,21 @@ function RoomPage() {
       setConnected(false)
     }
 
-    // État initial de la salle : on reconstruit un Y.Doc local à partir de l'état Yjs du serveur
+    // État initial de la salle (ou reconnexion après coupure réseau).
+    // Si un Y.Doc existe déjà, on fusionne les modifications locales faites hors ligne
+    // avec l'état du serveur au lieu d'écraser le document.
     function onRoomState(state) {
-      ydocRef.current?.destroy()
+      if (ydocRef.current) {
+        if (state.yjsState) {
+          Y.applyUpdate(ydocRef.current, new Uint8Array(state.yjsState), 'remote')
+        }
+        const mergedUpdate = Y.encodeStateAsUpdate(ydocRef.current)
+        socket.emit('yjs-update', { roomId, update: Array.from(mergedUpdate) })
+        setLanguage(state.language)
+        setStatus('ready')
+        setSaveStatus('saved')
+        return
+      }
 
       const ydoc = new Y.Doc()
       if (state.yjsState) {
@@ -79,7 +91,9 @@ function RoomPage() {
       ydoc.on('update', (update, origin) => {
         if (origin === 'remote') return
         setSaveStatus('saving')
-        socket.emit('yjs-update', { roomId, update: Array.from(update) })
+        if (socket.connected) {
+          socket.emit('yjs-update', { roomId, update: Array.from(update) })
+        }
       })
 
       ydocRef.current = ydoc

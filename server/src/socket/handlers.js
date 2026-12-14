@@ -12,6 +12,7 @@ import {
 
 const MAX_CODE_LENGTH = 100_000;
 const MAX_UPDATE_BYTES = 200_000;
+const ROOM_ID_REGEX = /^[A-Z0-9]{6}$/;
 
 // Gestion des événements Socket.IO.
 //
@@ -46,8 +47,8 @@ export function registerSocketHandlers(io) {
       const roomId = String(data?.roomId ?? '').trim().toUpperCase();
       const username = String(data?.username ?? '').trim().slice(0, 20);
 
-      if (!roomId || !username) {
-        socket.emit('room-error', { message: 'Salle ou pseudonyme manquant' });
+      if (!ROOM_ID_REGEX.test(roomId) || !username) {
+        socket.emit('room-error', { message: 'Identifiant de salle invalide ou pseudonyme manquant' });
         return;
       }
 

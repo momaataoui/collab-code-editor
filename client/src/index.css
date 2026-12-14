@@ -24,9 +24,10 @@ body {
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px 16px;
   padding: 8px 16px;
   background: #252526;
   border-bottom: 1px solid #3c3c3c;
@@ -372,4 +373,37 @@ body {
   color: #1e1e1e;
   white-space: nowrap;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Responsive (tablette / mobile) ---------- */
+@media (max-width: 768px) {
+  .topbar {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
+
+  .room-body {
+    flex-direction: column;
+  }
+
+  .participants {
+    width: 100%;
+    max-height: 140px;
+    border-left: none;
+    border-top: 1px solid #3c3c3c;
+  }
+
+  .participants ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+
+  .home-card {
+    padding: 24px 18px;
+  }
 }
