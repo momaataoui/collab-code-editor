@@ -27,8 +27,8 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
-  padding: 8px 16px;
+  gap: 8px 10px;
+  padding: 8px 14px;
   background: #252526;
   border-bottom: 1px solid #3c3c3c;
 }
@@ -207,10 +207,36 @@ body {
   overflow-y: auto;
 }
 
+.sidebar-resizer {
+  width: 5px;
+  margin-left: -2px;
+  margin-right: -3px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  position: relative;
+  z-index: 10;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer.active {
+  background: #0e639c;
+}
+
+body.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.resizing-sidebar .editor-column {
+  pointer-events: none;
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;
-  width: 240px;
+  width: var(--sidebar-width, 240px);
   flex-shrink: 0;
   background: #252526;
   border-left: 1px solid #3c3c3c;
@@ -290,17 +316,23 @@ body {
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 
 .topbar-btn {
-  padding: 4px 10px;
+  padding: 4px 8px;
   background: #3c3c3c;
   color: #e6e6e6;
   border: 1px solid #555;
   border-radius: 4px;
   font-size: 0.85rem;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.topbar-btn-theme {
+  min-width: 88px;
+  text-align: center;
 }
 
 .topbar-btn:hover {
@@ -394,6 +426,10 @@ body {
 
   .room-body {
     flex-direction: column;
+  }
+
+  .sidebar-resizer {
+    display: none;
   }
 
   .sidebar {
@@ -503,47 +539,7 @@ body {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
-/* ---------- Thème clair ---------- */
-html.theme-light body {
-  background: #f5f5f5;
-  color: #1e1e1e;
-}
-
-html.theme-light .topbar,
-html.theme-light .sidebar,
-html.theme-light .home-card {
-  background: #ffffff;
-  border-color: #dcdcdc;
-}
-
-html.theme-light .language-selector select,
-html.theme-light .topbar-btn,
-html.theme-light .chat-form input,
-html.theme-light .field input {
-  background: #f0f0f0;
-  color: #1e1e1e;
-  border-color: #ccc;
-}
-
-html.theme-light .room-badge,
-html.theme-light .participants h2,
-html.theme-light .chat-panel h2 {
-  color: #555;
-}
-
-html.theme-light .room-badge strong,
-html.theme-light .chat-text {
-  color: #1e1e1e;
-}
-
-html.theme-light .chat-panel {
-  border-top-color: #dcdcdc;
-}
-
-html.theme-light .toast {
-  background: rgba(255, 255, 255, 0.95);
-  color: #1e1e1e;
-}
+/* ---------- Thème clair (voir les surcharges complètes en fin de fichier) ---------- */
 
 /* ---------- Onglets multi-fichiers, Console, Historique, Auth/Dashboard ---------- */
 .editor-column {
@@ -836,6 +832,119 @@ html.theme-light .toast {
   color: #fff;
 }
 
+html.theme-light body {
+  background: #f5f5f5;
+  color: #1e1e1e;
+}
+
+html.theme-light .topbar,
+html.theme-light .sidebar,
+html.theme-light .home-card {
+  background: #ffffff;
+  border-color: #dcdcdc;
+}
+
+html.theme-light .language-selector select,
+html.theme-light .topbar-btn,
+html.theme-light .chat-form input,
+html.theme-light .field input,
+html.theme-light .file-tab-form input,
+html.theme-light .history-form input,
+html.theme-light .role-select,
+html.theme-light .btn {
+  background: #f0f0f0;
+  color: #1e1e1e;
+  border-color: #ccc;
+}
+
+html.theme-light .topbar-btn:hover,
+html.theme-light .btn:hover:not(:disabled) {
+  background: #e2e2e2;
+}
+
+html.theme-light .btn-primary {
+  background: #0e639c;
+  border-color: #0e639c;
+  color: #fff;
+}
+
+html.theme-light .btn-primary:hover:not(:disabled) {
+  background: #1177bb;
+}
+
+html.theme-light .topbar-btn.active-tab,
+html.theme-light .topbar-btn.active-tab:hover {
+  background: #0e639c;
+  border-color: #0e639c;
+  color: #fff;
+}
+
+html.theme-light .topbar-btn.btn-run {
+  background: #166534;
+  border-color: #22c55e;
+  color: #fff;
+}
+
+html.theme-light .topbar-btn.btn-run:hover {
+  background: #15803d;
+}
+
+html.theme-light .topbar-btn.topbar-btn-leave {
+  background: #fff5f5;
+  border-color: #e09999;
+  color: #b91c1c;
+}
+
+html.theme-light .topbar-btn.topbar-btn-leave:hover {
+  background: #fee2e2;
+}
+
+html.theme-light .room-badge,
+html.theme-light .participants h2,
+html.theme-light .chat-panel h2,
+html.theme-light .home-subtitle,
+html.theme-light .divider,
+html.theme-light .save-status,
+html.theme-light .history-info span,
+html.theme-light .dashboard-info span,
+html.theme-light .chat-empty,
+html.theme-light .participant-me {
+  color: #666;
+}
+
+html.theme-light .room-badge strong,
+html.theme-light .chat-text {
+  color: #1e1e1e;
+}
+
+html.theme-light .connection-status.online,
+html.theme-light .save-status.saved,
+html.theme-light .typing-indicator {
+  color: #0f766e;
+}
+
+html.theme-light .connection-status.offline,
+html.theme-light .save-status.error,
+html.theme-light .error-message,
+html.theme-light .console-stderr {
+  color: #dc2626;
+}
+
+html.theme-light .console-meta,
+html.theme-light .console-running,
+html.theme-light .page-message a {
+  color: #0e639c;
+}
+
+html.theme-light .chat-panel {
+  border-top-color: #dcdcdc;
+}
+
+html.theme-light .toast {
+  background: rgba(255, 255, 255, 0.95);
+  color: #1e1e1e;
+}
+
 html.theme-light .file-tabs,
 html.theme-light .console-header,
 html.theme-light .history-drawer {
@@ -847,12 +956,38 @@ html.theme-light .history-drawer {
 html.theme-light .file-tab {
   background: #e4e4e4;
   border-color: #ccc;
+  color: #1e1e1e;
 }
 
-html.theme-light .file-tab.active,
-html.theme-light .console-panel,
+html.theme-light .file-tab.active {
+  background: #ffffff;
+  border-color: #0e639c;
+  color: #1e1e1e;
+}
+
+html.theme-light .file-tab-close {
+  color: #666;
+}
+
+html.theme-light .readonly-pill {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+html.theme-light .console-panel {
+  background: #ffffff;
+  border-top-color: #dcdcdc;
+  color: #1e1e1e;
+}
+
 html.theme-light .history-item,
 html.theme-light .dashboard-item {
-  background: #ffffff;
+  background: #f5f5f5;
+  border: 1px solid #e0e0e0;
   color: #1e1e1e;
+}
+
+html.theme-light .role-badge {
+  background: #e4e4e4;
+  color: #333;
 }

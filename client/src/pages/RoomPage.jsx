@@ -25,6 +25,16 @@ const SAVE_LABELS = {
   error: '⚠ Erreur de sauvegarde',
 }
 
+const MIN_SIDEBAR_WIDTH = 180
+const MAX_SIDEBAR_WIDTH = 520
+const DEFAULT_SIDEBAR_WIDTH = 240
+
+function readInitialSidebarWidth() {
+  const saved = Number(localStorage.getItem('sidebarWidth'))
+  if (!Number.isFinite(saved) || saved <= 0) return DEFAULT_SIDEBAR_WIDTH
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, saved))
+}
+
 function RoomPage() {
   const { roomId: rawRoomId } = useParams()
   const roomId = rawRoomId.toUpperCase()
@@ -65,10 +75,13 @@ function RoomPage() {
   const [theme, setTheme] = useState(() =>
     localStorage.getItem('theme') === 'light' ? 'light' : 'dark'
   )
+  const [sidebarWidth, setSidebarWidth] = useState(readInitialSidebarWidth)
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false)
 
   const ydocRef = useRef(null)
   const typingTimerRef = useRef(null)
   const editorAreaRef = useRef(null)
+  const roomBodyRef = useRef(null)
   const fileInputRef = useRef(null)
   const lastMouseEmitRef = useRef(0)
 
@@ -80,6 +93,17 @@ function RoomPage() {
     document.documentElement.classList.toggle('theme-light', theme === 'light')
     localStorage.setItem('theme', theme)
   }, [theme])
+
+  useEffect(() => {
+    localStorage.setItem('sidebarWidth', String(sidebarWidth))
+  }, [sidebarWidth])
+
+  useEffect(() => {
+    document.body.classList.toggle('resizing-sidebar', isResizingSidebar)
+    return () => {
+      document.body.classList.remove('resizing-sidebar')
+    }
+  }, [isResizingSidebar])
 
   // Met à jour yText quand l'utilisateur change d'onglet de fichier
   useEffect(() => {
@@ -428,6 +452,38 @@ function RoomPage() {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
   }
 
+  function updateSidebarWidthFromPointer(clientX) {
+    const bodyRect = roomBodyRef.current?.getBoundingClientRect()
+    const rightEdge = bodyRect ? bodyRect.right : window.innerWidth
+    const maxAllowed = bodyRect
+      ? Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, bodyRect.width - 240))
+      : MAX_SIDEBAR_WIDTH
+    const nextWidth = Math.round(
+      Math.min(maxAllowed, Math.max(MIN_SIDEBAR_WIDTH, rightEdge - clientX))
+    )
+    setSidebarWidth(nextWidth)
+  }
+
+  function handleResizePointerDown(event) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setIsResizingSidebar(true)
+  }
+
+  function handleResizePointerMove(event) {
+    if (!isResizingSidebar) return
+    updateSidebarWidthFromPointer(event.clientX)
+  }
+
+  function handleResizePointerEnd(event) {
+    if (!isResizingSidebar) return
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    setIsResizingSidebar(false)
+  }
+
   function handleLeave() {
     navigate('/')
   }
@@ -509,7 +565,7 @@ function RoomPage() {
           <button type="button" className="topbar-btn" onClick={handleDownload}>
             Télécharger
           </button>
-          <button type="button" className="topbar-btn" onClick={handleToggleTheme}>
+          <button type="button" className="topbar-btn topbar-btn-theme" onClick={handleToggleTheme}>
             {theme === 'light' ? '🌙 Sombre' : '☀️ Clair'}
           </button>
           <button type="button" className="topbar-btn topbar-btn-leave" onClick={handleLeave}>
@@ -577,7 +633,7 @@ function RoomPage() {
         {role === 'viewer' && <span className="readonly-pill">Lecture seule</span>}
       </div>
 
-      <div className="room-body">
+      <div className="room-body" ref={roomBodyRef}>
         <div className="editor-column">
           <main className="editor-area" ref={editorAreaRef} onMouseMove={handleMouseMove}>
             <CodeEditor
@@ -645,7 +701,19 @@ function RoomPage() {
           )}
         </div>
 
-        <aside className="sidebar">
+        <div
+          className={`sidebar-resizer ${isResizingSidebar ? 'active' : ''}`}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionner la barre latérale"
+          onPointerDown={handleResizePointerDown}
+          onPointerMove={handleResizePointerMove}
+          onPointerUp={handleResizePointerEnd}
+          onPointerCancel={handleResizePointerEnd}
+          onDoubleClick={() => setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
+        />
+
+        <aside className="sidebar" style={{ '--sidebar-width': `${sidebarWidth}px` }}>
           <ParticipantsList
             participants={participants}
             currentId={socketId}

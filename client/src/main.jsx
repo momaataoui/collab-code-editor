@@ -5,6 +5,8 @@ import './monaco-setup.js' // doit être importé avant l'affichage de l'éditeu
 import './index.css'
 import App from './App.jsx'
 
+document.documentElement.classList.toggle('theme-light', localStorage.getItem('theme') === 'light')
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     {/* BrowserRouter active le routage basé sur l'adresse du navigateur */}
