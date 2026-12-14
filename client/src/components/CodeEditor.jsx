@@ -6,7 +6,13 @@ import Editor from '@monaco-editor/react'
 // - yText          : instance Y.Text partagée via Yjs
 // - onCursorChange : fonction appelée quand le curseur local se déplace
 // - remoteCursors  : liste des curseurs distants [{ id, username, colorIndex, position }]
-function CodeEditor({ language, yText, onCursorChange, remoteCursors = [] }) {
+function CodeEditor({
+  language,
+  theme = 'vs-dark',
+  yText,
+  onCursorChange,
+  remoteCursors = [],
+}) {
   const editorRef = useRef(null)
   const monacoRef = useRef(null)
   const decorationsRef = useRef(null)
@@ -155,7 +161,7 @@ function CodeEditor({ language, yText, onCursorChange, remoteCursors = [] }) {
   return (
     <Editor
       height="100%"
-      theme="vs-dark"
+      theme={theme}
       language={language}
       defaultValue=""
       onMount={handleMount}

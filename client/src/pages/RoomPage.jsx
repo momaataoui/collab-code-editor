@@ -7,10 +7,17 @@ import { getUsername } from '../utils/username.js'
 import CodeEditor from '../components/CodeEditor.jsx'
 import LanguageSelector from '../components/LanguageSelector.jsx'
 import ParticipantsList from '../components/ParticipantsList.jsx'
+import ChatPanel from '../components/ChatPanel.jsx'
 
 const FILE_EXTENSIONS = {
   javascript: 'js',
   python: 'py',
+  java: 'java',
+}
+
+const EXTENSION_TO_LANGUAGE = {
+  js: 'javascript',
+  py: 'python',
   java: 'java',
 }
 
@@ -42,11 +49,22 @@ function RoomPage() {
   const [remoteCursors, setRemoteCursors] = useState({})
   const [remoteMice, setRemoteMice] = useState({})
   const [typingUser, setTypingUser] = useState('')
+  const [messages, setMessages] = useState([])
+  const [notifications, setNotifications] = useState([])
+  const [theme, setTheme] = useState(() =>
+    localStorage.getItem('theme') === 'light' ? 'light' : 'dark'
+  )
 
   const ydocRef = useRef(null)
   const typingTimerRef = useRef(null)
   const editorAreaRef = useRef(null)
+  const fileInputRef = useRef(null)
   const lastMouseEmitRef = useRef(0)
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('theme-light', theme === 'light')
+    localStorage.setItem('theme', theme)
+  }, [theme])
 
   // Connexion à la salle et écoute des événements du serveur
   useEffect(() => {
@@ -173,6 +191,18 @@ function RoomPage() {
       setStatus('error')
     }
 
+    function onChatMessage(msg) {
+      setMessages((prev) => [...prev.slice(-99), msg])
+    }
+
+    function onRoomNotification(data) {
+      const id = `${Date.now()}-${Math.random()}`
+      setNotifications((prev) => [...prev, { id, message: data.message }])
+      setTimeout(() => {
+        setNotifications((prev) => prev.filter((n) => n.id !== id))
+      }, 3000)
+    }
+
     socket.on('connect', onConnect)
     socket.on('disconnect', onDisconnect)
     socket.on('room-state', onRoomState)
@@ -181,6 +211,8 @@ function RoomPage() {
     socket.on('cursor-change', onRemoteCursorChange)
     socket.on('mouse-move', onRemoteMouseMove)
     socket.on('participants-update', onParticipantsUpdate)
+    socket.on('chat-message', onChatMessage)
+    socket.on('room-notification', onRoomNotification)
     socket.on('room-error', onRoomError)
     socket.on('save-status', onSaveStatus)
     socket.connect()
@@ -197,6 +229,8 @@ function RoomPage() {
       socket.off('cursor-change', onRemoteCursorChange)
       socket.off('mouse-move', onRemoteMouseMove)
       socket.off('participants-update', onParticipantsUpdate)
+      socket.off('chat-message', onChatMessage)
+      socket.off('room-notification', onRoomNotification)
       socket.off('room-error', onRoomError)
       socket.off('save-status', onSaveStatus)
       socket.disconnect()
@@ -248,6 +282,35 @@ function RoomPage() {
     URL.revokeObjectURL(url)
   }
 
+  async function handleImportFile(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !yText) return
+
+    const content = await file.text()
+    if (content.length > 100_000) return
+
+    const ext = file.name.split('.').pop()?.toLowerCase()
+    const detectedLang = EXTENSION_TO_LANGUAGE[ext]
+    if (detectedLang && detectedLang !== language) {
+      handleLanguageChange(detectedLang)
+    }
+
+    // Origine 'import' : met à jour Monaco ET déclenche l'envoi Yjs aux autres
+    yText.doc.transact(() => {
+      yText.delete(0, yText.length)
+      yText.insert(0, content)
+    }, 'import')
+  }
+
+  function handleSendMessage(text) {
+    socket.emit('chat-message', { roomId, text })
+  }
+
+  function handleToggleTheme() {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
+  }
+
   function handleLeave() {
     navigate('/')
   }
@@ -285,8 +348,25 @@ function RoomPage() {
         <span className={`save-status ${saveStatus}`}>{SAVE_LABELS[saveStatus]}</span>
         <div className="topbar-actions">
           <LanguageSelector language={language} onChange={handleLanguageChange} />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".js,.py,.java,.txt"
+            hidden
+            onChange={handleImportFile}
+          />
+          <button
+            type="button"
+            className="topbar-btn"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Importer
+          </button>
           <button type="button" className="topbar-btn" onClick={handleDownload}>
             Télécharger
+          </button>
+          <button type="button" className="topbar-btn" onClick={handleToggleTheme}>
+            {theme === 'light' ? '🌙 Sombre' : '☀️ Clair'}
           </button>
           <button type="button" className="topbar-btn topbar-btn-leave" onClick={handleLeave}>
             Quitter
@@ -298,10 +378,20 @@ function RoomPage() {
         <main className="editor-area" ref={editorAreaRef} onMouseMove={handleMouseMove}>
           <CodeEditor
             language={language}
+            theme={theme === 'light' ? 'vs' : 'vs-dark'}
             yText={yText}
             onCursorChange={handleCursorChange}
             remoteCursors={Object.values(remoteCursors)}
           />
+          {notifications.length > 0 && (
+            <div className="toast-container" aria-live="polite">
+              {notifications.map((n) => (
+                <div key={n.id} className="toast">
+                  {n.message}
+                </div>
+              ))}
+            </div>
+          )}
           {Object.values(remoteMice).map((mouse) => (
             <div
               key={mouse.id}
@@ -331,11 +421,18 @@ function RoomPage() {
             </div>
           ))}
         </main>
-        <ParticipantsList
-          participants={participants}
-          currentId={socketId}
-          typingUser={typingUser}
-        />
+        <aside className="sidebar">
+          <ParticipantsList
+            participants={participants}
+            currentId={socketId}
+            typingUser={typingUser}
+          />
+          <ChatPanel
+            messages={messages}
+            currentId={socketId}
+            onSendMessage={handleSendMessage}
+          />
+        </aside>
       </div>
     </div>
   )

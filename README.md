@@ -8,9 +8,11 @@ Plusieurs utilisateurs rejoignent une même salle grâce à un identifiant (ex. 
 
 - **Édition collaborative sans conflit (CRDT Yjs)** : fusion déterministe des frappes simultanées avec préservation du curseur local et récupération des modifications hors ligne à la reconnexion.
 - **Curseurs et pointeurs souris en temps réel** : chaque participant possède une couleur dédiée partagée entre la liste des participants, son curseur texte (avec badge de nom) et son pointeur souris en direct.
-- **Indicateur de frappe** : affiche quel participant est en train d'écrire.
+- **Indicateur de frappe et notifications** : affiche quel participant est en train d'écrire et notifie les arrivées/départs.
+- **Chat en temps réel** : messagerie instantanée intégrée à la barre latérale de la salle.
 - **Coloration syntaxique multi-langages** : JavaScript, Python, Java (Monaco Editor embarqué hors ligne).
-- **Interface responsive et actions rapides** : mise en page adaptée aux écrans étroits, bouton pour copier le lien de la salle, télécharger le code (`.js`, `.py`, `.java`) ou quitter la salle.
+- **Thème sombre / clair et interface responsive** : bascule de thème mémorisée et mise en page adaptée aux écrans étroits.
+- **Actions rapides** : copier le lien de la salle, importer un fichier (`.js`, `.py`, `.java`, `.txt`), télécharger le code, quitter la salle.
 - **Validation et sécurité** : contrôle du format des identifiants de salle (6 caractères alphanumériques), limitation de création de salles (rate limiting) et vérification d'appartenance à la salle sur Socket.IO.
 - **Sauvegarde automatique MongoDB** : persistance avec debounce et sauvegarde immédiate au départ du dernier participant ou à l'arrêt du serveur.
 
@@ -34,7 +36,8 @@ collab-code-editor/
 │   │   ├── components/
 │   │   │   ├── CodeEditor.jsx       # Monaco Editor lié à Y.Text + curseurs distants
 │   │   │   ├── LanguageSelector.jsx # JavaScript / Python / Java
-│   │   │   └── ParticipantsList.jsx # Barre latérale des participants + frappe
+│   │   │   ├── ParticipantsList.jsx # Barre latérale des participants + frappe
+│   │   │   └── ChatPanel.jsx        # Messagerie instantanée de la salle
 │   │   └── index.css
 │   └── vite.config.js               # Proxy /api et /socket.io -> backend
 └── server/                          # Backend Node.js / Express + Socket.IO — port 5000
@@ -106,6 +109,8 @@ npm run build
 | `cursor-change`       | client → serveur → les autres | `{ roomId, position }` / `{ id, username, position }` | Position du curseur texte |
 | `mouse-move`          | client → serveur → les autres | `{ roomId, x, y }` / `{ id, username, x, y }` | Position du pointeur souris (normalisée 0..1) |
 | `language-change`     | client → serveur → les autres | `{ roomId, language }`            | Partager le changement de langage            |
+| `chat-message`        | client → serveur → toute la salle | `{ roomId, text }` / `{ id, senderId, username, text, timestamp }` | Envoyer un message dans le chat |
+| `room-notification`   | serveur → les autres          | `{ message }`                     | Notification d'arrivée ou de départ          |
 | `participants-update` | serveur → toute la salle      | `[{ id, username }]`              | Liste des participants connectés             |
 | `room-error`          | serveur → client              | `{ message }`                     | Salle introuvable ou données invalides       |
 | `save-status`         | serveur → toute la salle      | `{ status }`                      | `saved` ou `error` après l'écriture en base  |

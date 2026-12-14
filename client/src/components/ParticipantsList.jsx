@@ -6,7 +6,7 @@ import { getParticipantColor } from '../utils/colors.js'
 // - typingUser   : nom du participant en train d'écrire (ou vide)
 function ParticipantsList({ participants, currentId, typingUser }) {
   return (
-    <aside className="participants">
+    <section className="participants">
       <h2>Participants ({participants.length})</h2>
       <ul>
         {participants.map((p) => (
@@ -24,7 +24,7 @@ function ParticipantsList({ participants, currentId, typingUser }) {
       {typingUser && (
         <p className="typing-indicator">{typingUser} est en train d'écrire…</p>
       )}
-    </aside>
+    </section>
   )
 }
 

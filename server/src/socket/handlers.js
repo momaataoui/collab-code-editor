@@ -12,6 +12,7 @@ import {
 
 const MAX_CODE_LENGTH = 100_000;
 const MAX_UPDATE_BYTES = 200_000;
+const MAX_CHAT_LENGTH = 500;
 const ROOM_ID_REGEX = /^[A-Z0-9]{6}$/;
 
 // Gestion des événements Socket.IO.
@@ -89,6 +90,9 @@ export function registerSocketHandlers(io) {
 
       // À toute la salle (nouvel arrivant compris) : la liste des participants
       io.to(roomId).emit('participants-update', getParticipants(roomId));
+      socket.to(roomId).emit('room-notification', {
+        message: `${username} a rejoint la salle`,
+      });
 
       console.log(`👋 ${username} a rejoint la salle ${roomId}`);
     });
@@ -187,6 +191,20 @@ export function registerSocketHandlers(io) {
       saveLater(socket.data.roomId);
     });
 
+    socket.on('chat-message', (data) => {
+      const room = getJoinedRoom(socket, data);
+      const text = typeof data?.text === 'string' ? data.text.trim().slice(0, MAX_CHAT_LENGTH) : '';
+      if (!room || !text) return;
+
+      io.to(socket.data.roomId).emit('chat-message', {
+        id: `${socket.id}-${Date.now()}`,
+        senderId: socket.id,
+        username: socket.data.username,
+        text,
+        timestamp: Date.now(),
+      });
+    });
+
     socket.on('disconnect', () => {
       leaveCurrentRoom(io, socket);
     });
@@ -211,5 +229,10 @@ function leaveCurrentRoom(io, socket) {
   socket.data.roomId = undefined;
 
   io.to(roomId).emit('participants-update', getParticipants(roomId));
+  if (username) {
+    socket.to(roomId).emit('room-notification', {
+      message: `${username} a quitté la salle`,
+    });
+  }
   console.log(`🚪 ${username} a quitté la salle ${roomId}`);
 }
