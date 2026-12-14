@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
 
+/**
+ * Mongoose schema for registered user accounts.
+ * Passwords are stored exclusively as bcrypt hashes (`passwordHash`).
+ */
 const userSchema = new mongoose.Schema(
   {
     username: {

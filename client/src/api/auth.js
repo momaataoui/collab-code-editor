@@ -1,5 +1,8 @@
 import { authHeaders } from '../utils/auth.js'
 
+/**
+ * Registers a new user account and returns `{ token, user }`.
+ */
 export async function registerUser({ username, email, password }) {
   const response = await fetch('/api/auth/register', {
     method: 'POST',
@@ -11,6 +14,9 @@ export async function registerUser({ username, email, password }) {
   return data
 }
 
+/**
+ * Authenticates an existing user and returns `{ token, user }`.
+ */
 export async function loginUser({ email, password }) {
   const response = await fetch('/api/auth/login', {
     method: 'POST',
@@ -22,6 +28,9 @@ export async function loginUser({ email, password }) {
   return data
 }
 
+/**
+ * Fetches the currently authenticated user profile, or returns `null` if unauthenticated.
+ */
 export async function fetchCurrentUser() {
   const response = await fetch('/api/auth/me', {
     headers: { ...authHeaders() },

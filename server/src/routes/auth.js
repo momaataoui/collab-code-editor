@@ -3,9 +3,11 @@ import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
 
+// Authentication REST endpoints: registration, login, and current-user profile.
 const router = Router();
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** POST /api/auth/register — creates a new user account and returns a JWT. */
 router.post('/register', async (req, res) => {
   const username = String(req.body?.username ?? '').trim().slice(0, 20);
   const email = String(req.body?.email ?? '').trim().toLowerCase();
@@ -36,6 +38,7 @@ router.post('/register', async (req, res) => {
   });
 });
 
+/** POST /api/auth/login — verifies credentials and returns a JWT. */
 router.post('/login', async (req, res) => {
   const email = String(req.body?.email ?? '').trim().toLowerCase();
   const password = String(req.body?.password ?? '');
@@ -56,6 +59,7 @@ router.post('/login', async (req, res) => {
   });
 });
 
+/** GET /api/auth/me — returns the authenticated user's profile from the JWT. */
 router.get('/me', requireAuth, (req, res) => {
   res.json({
     user: {

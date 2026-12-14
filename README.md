@@ -9,7 +9,7 @@ Plusieurs utilisateurs rejoignent une même salle grâce à un identifiant (ex. 
 - **Édition collaborative sans conflit (CRDT Yjs)** : fusion déterministe des frappes simultanées avec préservation du curseur local et récupération des modifications hors ligne à la reconnexion.
 - **Curseurs et pointeurs souris en temps réel** : chaque participant possède une couleur dédiée partagée entre la liste des participants, son curseur texte (avec badge de nom) et son pointeur souris en direct.
 - **Indicateur de frappe et notifications** : affiche quel participant est en train d'écrire et notifie les arrivées/départs.
-- **Chat en temps réel** : messagerie instantanée intégrée à la barre latérale de la salle.
+- **Chat en temps réel** : messagerie instantanée intégrée à la barre latérale redimensionnable de la salle.
 - **Coloration syntaxique multi-langages** : JavaScript, Python, Java (Monaco Editor embarqué hors ligne).
 - **Thème sombre / clair et interface responsive** : bascule de thème mémorisée et mise en page adaptée aux écrans étroits.
 - **Multi-fichiers et onglets** : création, bascule et suppression de plusieurs fichiers par salle.
@@ -25,36 +25,52 @@ Plusieurs utilisateurs rejoignent une même salle grâce à un identifiant (ex. 
 ```text
 collab-code-editor/
 ├── client/                          # Frontend React (Vite) — port 5173
+│   ├── public/
+│   │   └── favicon.svg              # Icône vectorielle de l'application
 │   ├── src/
-│   │   ├── main.jsx                 # Point d'entrée (routeur + configuration Monaco)
+│   │   ├── main.jsx                 # Point d'entrée (routeur, thème initial, Monaco)
 │   │   ├── App.jsx                  # Routes : "/" et "/room/:roomId"
 │   │   ├── monaco-setup.js          # Charge Monaco depuis node_modules (fonctionne hors ligne)
 │   │   ├── socket.js                # Connexion Socket.IO
-│   │   ├── api/rooms.js             # Appels à l'API REST (créer / récupérer une salle)
+│   │   ├── api/
+│   │   │   ├── auth.js              # Appels REST d'authentification
+│   │   │   └── rooms.js             # Appels REST de gestion des salles
 │   │   ├── utils/
+│   │   │   ├── auth.js              # Stockage JWT et profil utilisateur (localStorage)
 │   │   │   ├── username.js          # Mémorise le pseudonyme (sessionStorage)
 │   │   │   └── colors.js            # Couleurs déterministes par participant
 │   │   ├── pages/
-│   │   │   ├── HomePage.jsx         # Accueil : pseudo, Create Room, Join Room
-│   │   │   └── RoomPage.jsx         # Salle : Yjs, éditeur, pointeurs souris, actions
+│   │   │   ├── HomePage.jsx         # Accueil, connexion/inscription et tableau de bord
+│   │   │   └── RoomPage.jsx         # Salle : Yjs, éditeur, barre redimensionnable, actions
 │   │   ├── components/
+│   │   │   ├── ChatPanel.jsx        # Messagerie instantanée de la salle
 │   │   │   ├── CodeEditor.jsx       # Monaco Editor lié à Y.Text + curseurs distants
+│   │   │   ├── ConsolePanel.jsx     # Console d'exécution partagée
+│   │   │   ├── HistoryPanel.jsx     # Tiroir d'historique et restauration de versions
+│   │   │   ├── Icons.jsx            # Icônes SVG inline partagées
 │   │   │   ├── LanguageSelector.jsx # JavaScript / Python / Java
-│   │   │   ├── ParticipantsList.jsx # Barre latérale des participants + frappe
-│   │   │   └── ChatPanel.jsx        # Messagerie instantanée de la salle
-│   │   └── index.css
+│   │   │   └── ParticipantsList.jsx # Liste des participants, rôles et frappe
+│   │   └── index.css                # Système de design (thèmes sombre et clair)
 │   └── vite.config.js               # Proxy /api et /socket.io -> backend
 └── server/                          # Backend Node.js / Express + Socket.IO — port 5000
     ├── src/
     │   ├── index.js                 # Point d'entrée : Express + Socket.IO sur le même serveur
     │   ├── config/db.js             # Connexion MongoDB (Mongoose)
-    │   ├── models/Room.js           # Modèle de la collection "rooms"
-    │   ├── routes/rooms.js          # API REST des salles
-    │   ├── utils/generateRoomId.js  # Identifiant de salle à 6 caractères
+    │   ├── middleware/auth.js       # Signature / vérification JWT (requireAuth, optionalAuth)
+    │   ├── models/
+    │   │   ├── Room.js              # Modèle de la collection "rooms"
+    │   │   └── User.js              # Modèle de la collection "users"
+    │   ├── routes/
+    │   │   ├── auth.js              # API REST d'authentification
+    │   │   └── rooms.js             # API REST des salles
+    │   ├── utils/
+    │   │   ├── codeRunner.js        # Exécution isolée JS / Python / Java (timeout 5 s)
+    │   │   └── generateRoomId.js    # Identifiant de salle à 6 caractères
     │   └── socket/
-    │       ├── handlers.js          # Événements Socket.IO (Yjs, curseurs, souris)
+    │       ├── handlers.js          # Événements Socket.IO (Yjs, curseurs, souris, chat, run)
     │       └── roomStore.js         # État en mémoire (Y.Doc + debounce MongoDB)
     ├── tests/
+    │   ├── codeRunner.test.js       # Tests unitaires sur l'exécution isolée
     │   ├── generateRoomId.test.js   # Tests unitaires sur la génération d'identifiants
     │   └── roomStore.test.js        # Tests unitaires sur le store, le debounce et Yjs
     └── .env.example                 # Variables d'environnement à copier en .env
@@ -133,7 +149,7 @@ Le serveur garde le `Y.Doc` et le code de chaque salle ouverte en mémoire et le
 | Départ du dernier participant de la salle | Immédiate, avant de libérer la mémoire       |
 | Arrêt du serveur (Ctrl+C)                 | Immédiate, pour toutes les salles en attente |
 
-En rejoignant une salle, l'état est chargé depuis MongoDB. L'indicateur « Sauvegarde… / ✓ Sauvegardé » de la barre du haut suit l'événement `save-status`.
+En rejoignant une salle, l'état est chargé depuis MongoDB. L'indicateur « Sauvegarde… / Sauvegardé » de la barre du haut suit l'événement `save-status`.
 
 ## Architecture CRDT et limites connues
 

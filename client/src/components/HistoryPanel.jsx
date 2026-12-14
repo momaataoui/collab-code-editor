@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CloseIcon, HistoryIcon } from './Icons.jsx'
 
 // Panneau d'historique des versions : sauvegarder un instantané et restaurer une version.
 function HistoryPanel({ versions, canEdit, onSaveVersion, onRestoreVersion, onClose }) {
@@ -13,9 +14,17 @@ function HistoryPanel({ versions, canEdit, onSaveVersion, onRestoreVersion, onCl
   return (
     <div className="history-drawer">
       <div className="history-header">
-        <h2>Historique des versions ({versions.length})</h2>
-        <button type="button" className="topbar-btn" onClick={onClose}>
-          ✕
+        <h2>
+          <HistoryIcon size={14} />
+          Historique ({versions.length})
+        </h2>
+        <button
+          type="button"
+          className="topbar-btn topbar-btn-icon"
+          aria-label="Fermer l'historique"
+          onClick={onClose}
+        >
+          <CloseIcon size={12} />
         </button>
       </div>
 

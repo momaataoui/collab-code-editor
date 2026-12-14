@@ -11,8 +11,7 @@ const LANGUAGES = [
 // - onChange : fonction appelée avec le nouveau langage quand l'utilisateur change de choix
 function LanguageSelector({ language, onChange }) {
   return (
-    <label className="language-selector">
-      Langage :
+    <label className="language-selector" aria-label="Langage">
       <select value={language} onChange={(e) => onChange(e.target.value)}>
         {LANGUAGES.map((lang) => (
           <option key={lang.value} value={lang.value}>

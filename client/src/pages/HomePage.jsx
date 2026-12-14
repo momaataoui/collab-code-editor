@@ -4,11 +4,27 @@ import { loginUser, registerUser } from '../api/auth.js'
 import { createRoom, deleteRoom, getRoom, listMyRooms } from '../api/rooms.js'
 import { clearAuth, getAuthUser, saveAuth } from '../utils/auth.js'
 import { getUsername, saveUsername } from '../utils/username.js'
+import {
+  BrandIcon,
+  LogOutIcon,
+  MoonIcon,
+  PlusIcon,
+  SunIcon,
+  TrashIcon,
+} from '../components/Icons.jsx'
 
-// Page d'accueil : mode invité ou compte (JWT) + tableau de bord des salles.
+/**
+ * Landing page and authenticated room dashboard.
+ * Supports guest mode, email/password login & registration, creating/joining rooms,
+ * and switching between dark and light themes.
+ */
 function HomePage() {
   const navigate = useNavigate()
   const location = useLocation()
+
+  const [theme, setTheme] = useState(() =>
+    localStorage.getItem('theme') === 'light' ? 'light' : 'dark'
+  )
 
   const [authUser, setAuthUser] = useState(() => getAuthUser())
   const [authMode, setAuthMode] = useState('guest') // 'guest' | 'login' | 'register'
@@ -22,6 +38,11 @@ function HomePage() {
   const [myRooms, setMyRooms] = useState([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('theme-light', theme === 'light')
+    localStorage.setItem('theme', theme)
+  }, [theme])
 
   useEffect(() => {
     if (!authUser) return
@@ -115,186 +136,241 @@ function HomePage() {
   }
 
   return (
-    <div className="home-page">
-      <div className="home-layout">
-        <div className="home-card">
-          <h1>Collab Code Editor</h1>
-          <p className="home-subtitle">Éditeur de code collaboratif en temps réel</p>
+    <div className="home-shell">
+      <header className="home-nav">
+        <div className="brand-lockup">
+          <span className="brand-mark">
+            <BrandIcon size={16} />
+          </span>
+          <span>Collab Code Editor</span>
+        </div>
 
-          {authUser ? (
-            <div className="auth-banner">
+        <div className="home-nav-actions">
+          {authUser && (
+            <div className="user-pill">
               <span>
                 Connecté : <strong>{authUser.username}</strong>
               </span>
-              <button type="button" className="topbar-btn" onClick={handleLogout}>
+              <button
+                type="button"
+                className="topbar-btn topbar-btn-leave"
+                onClick={handleLogout}
+              >
+                <LogOutIcon size={13} />
                 Déconnexion
               </button>
             </div>
-          ) : (
-            <div className="auth-tabs">
-              <button
-                type="button"
-                className={`topbar-btn ${authMode === 'guest' ? 'active-tab' : ''}`}
-                onClick={() => setAuthMode('guest')}
-              >
-                Invité
-              </button>
-              <button
-                type="button"
-                className={`topbar-btn ${authMode === 'login' ? 'active-tab' : ''}`}
-                onClick={() => setAuthMode('login')}
-              >
-                Connexion
-              </button>
-              <button
-                type="button"
-                className={`topbar-btn ${authMode === 'register' ? 'active-tab' : ''}`}
-                onClick={() => setAuthMode('register')}
-              >
-                Inscription
-              </button>
-            </div>
           )}
+          <button
+            type="button"
+            className="topbar-btn topbar-btn-theme"
+            onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+          >
+            {theme === 'light' ? (
+              <>
+                <MoonIcon size={13} />
+                Sombre
+              </>
+            ) : (
+              <>
+                <SunIcon size={13} />
+                Clair
+              </>
+            )}
+          </button>
+        </div>
+      </header>
 
-          {!authUser && authMode !== 'guest' ? (
-            <form onSubmit={handleAuthSubmit} className="join-form">
-              {authMode === 'register' && (
+      <main className="home-main">
+        <div className="home-hero">
+          <h1>Codez ensemble, en temps réel</h1>
+          <p className="home-subtitle">
+            Créez un espace de travail collaboratif instantané avec édition multi-curseurs,
+            console partagée et historique des versions.
+          </p>
+        </div>
+
+        <div className="home-layout">
+          <div className="home-card">
+            {!authUser && (
+              <div className="auth-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === 'guest'}
+                  className={`auth-tab ${authMode === 'guest' ? 'active-tab' : ''}`}
+                  onClick={() => setAuthMode('guest')}
+                >
+                  Invité
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === 'login'}
+                  className={`auth-tab ${authMode === 'login' ? 'active-tab' : ''}`}
+                  onClick={() => setAuthMode('login')}
+                >
+                  Connexion
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === 'register'}
+                  className={`auth-tab ${authMode === 'register' ? 'active-tab' : ''}`}
+                  onClick={() => setAuthMode('register')}
+                >
+                  Inscription
+                </button>
+              </div>
+            )}
+
+            {!authUser && authMode !== 'guest' ? (
+              <form onSubmit={handleAuthSubmit} className="join-form">
+                {authMode === 'register' && (
+                  <label className="field">
+                    Pseudonyme
+                    <input
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="ex. : Mohamed"
+                      maxLength={20}
+                      required
+                    />
+                  </label>
+                )}
                 <label className="field">
-                  Pseudonyme
+                  E-mail
                   <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="ex. : Mohamed"
-                    maxLength={20}
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="nom@exemple.com"
                     required
                   />
                 </label>
-              )}
-              <label className="field">
-                E-mail
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nom@exemple.com"
-                  required
-                />
-              </label>
-              <label className="field">
-                Mot de passe
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="6 caractères minimum"
-                  minLength={6}
-                  required
-                />
-              </label>
-              <button type="submit" className="btn btn-primary" disabled={loading}>
-                {authMode === 'register' ? 'Créer un compte' : 'Se connecter'}
-              </button>
-            </form>
-          ) : (
-            <>
-              {!authUser && (
                 <label className="field">
-                  Pseudonyme
+                  Mot de passe
                   <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="ex. : Mohamed"
-                    maxLength={20}
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="6 caractères minimum"
+                    minLength={6}
+                    required
                   />
                 </label>
-              )}
-
-              <label className="field">
-                Nom de la salle (optionnel)
-                <input
-                  type="text"
-                  value={roomName}
-                  onChange={(e) => setRoomName(e.target.value)}
-                  placeholder="ex. : TP Algorithmes"
-                  maxLength={60}
-                />
-              </label>
-
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleCreate}
-                disabled={loading}
-              >
-                Create Room
-              </button>
-
-              <div className="divider">ou</div>
-
-              <form onSubmit={handleJoin} className="join-form">
-                <label className="field">
-                  Identifiant de la salle
-                  <input
-                    type="text"
-                    value={roomId}
-                    onChange={(e) => setRoomId(e.target.value)}
-                    placeholder="ex. : K7M2QX"
-                    maxLength={6}
-                    className="room-id-input"
-                  />
-                </label>
-                <button type="submit" className="btn" disabled={loading}>
-                  Join Room
+                <button type="submit" className="btn btn-primary" disabled={loading}>
+                  {authMode === 'register' ? 'Créer un compte' : 'Se connecter'}
                 </button>
               </form>
-            </>
-          )}
-
-          {error && <p className="error-message">{error}</p>}
-        </div>
-
-        {authUser && (
-          <div className="home-card dashboard-card">
-            <h2>Mes salles sauvegardées ({myRooms.length})</h2>
-            {myRooms.length === 0 ? (
-              <p className="chat-empty">Aucune salle sauvegardée pour l'instant.</p>
             ) : (
-              <ul className="dashboard-list">
-                {myRooms.map((r) => (
-                  <li key={r.roomId} className="dashboard-item">
-                    <div className="dashboard-info">
-                      <strong>{r.name || r.roomId}</strong>
-                      <span>
-                        {r.roomId} • {r.language}
-                      </span>
-                    </div>
-                    <div className="dashboard-actions">
-                      <button
-                        type="button"
-                        className="topbar-btn"
-                        onClick={() => navigate(`/room/${r.roomId}`)}
-                      >
-                        Ouvrir
-                      </button>
-                      {r.isOwner && (
+              <>
+                {!authUser && (
+                  <label className="field">
+                    Pseudonyme
+                    <input
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="ex. : Mohamed"
+                      maxLength={20}
+                    />
+                  </label>
+                )}
+
+                <label className="field">
+                  Nom de la salle (optionnel)
+                  <input
+                    type="text"
+                    value={roomName}
+                    onChange={(e) => setRoomName(e.target.value)}
+                    placeholder="ex. : TP Algorithmes"
+                    maxLength={60}
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleCreate}
+                  disabled={loading}
+                >
+                  <PlusIcon size={15} />
+                  Create Room
+                </button>
+
+                <div className="divider">ou</div>
+
+                <form onSubmit={handleJoin} className="join-form">
+                  <label className="field">
+                    Identifiant de la salle
+                    <input
+                      type="text"
+                      value={roomId}
+                      onChange={(e) => setRoomId(e.target.value)}
+                      placeholder="ex. : K7M2QX"
+                      maxLength={6}
+                      className="room-id-input"
+                    />
+                  </label>
+                  <button type="submit" className="btn" disabled={loading}>
+                    Join Room
+                  </button>
+                </form>
+              </>
+            )}
+
+            {error && <p className="error-message">{error}</p>}
+          </div>
+
+          {authUser && (
+            <div className="home-card dashboard-card">
+              <div className="dashboard-header">
+                <h2>Mes salles sauvegardées</h2>
+                <span className="count-pill">{myRooms.length}</span>
+              </div>
+              {myRooms.length === 0 ? (
+                <p className="chat-empty">Aucune salle sauvegardée pour l'instant.</p>
+              ) : (
+                <ul className="dashboard-list">
+                  {myRooms.map((r) => (
+                    <li key={r.roomId} className="dashboard-item">
+                      <div className="dashboard-info">
+                        <strong>{r.name || r.roomId}</strong>
+                        <span className="dashboard-meta">
+                          <code>{r.roomId}</code>
+                          <span>•</span>
+                          <span>{r.language}</span>
+                        </span>
+                      </div>
+                      <div className="dashboard-actions">
                         <button
                           type="button"
-                          className="topbar-btn topbar-btn-leave"
-                          onClick={() => handleDeleteSavedRoom(r.roomId)}
+                          className="topbar-btn"
+                          onClick={() => navigate(`/room/${r.roomId}`)}
                         >
-                          Supprimer
+                          Ouvrir
                         </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
+                        {r.isOwner && (
+                          <button
+                            type="button"
+                            className="topbar-btn topbar-btn-icon topbar-btn-leave"
+                            aria-label={`Supprimer ${r.name || r.roomId}`}
+                            onClick={() => handleDeleteSavedRoom(r.roomId)}
+                          >
+                            <TrashIcon size={13} />
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      </main>
     </div>
   )
 }

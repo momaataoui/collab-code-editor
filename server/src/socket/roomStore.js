@@ -1,10 +1,18 @@
 import * as Y from 'yjs';
 import Room from '../models/Room.js';
 
+/**
+ * In-memory store for active collaborative rooms, Yjs documents (`Y.Doc`),
+ * connected participants, role permissions, and debounced MongoDB persistence.
+ */
 const rooms = new Map();
 const SAVE_DELAY_MS = 1500;
 const finalSaves = new Map();
 
+/**
+ * Normalizes a persisted Room document's `files` array (falling back to
+ * legacy single-file `code`/`language` fields when `files` is empty).
+ */
 function buildInitialFiles(doc) {
   if (Array.isArray(doc.files) && doc.files.length > 0) {
     return doc.files.map((f) => ({
@@ -23,6 +31,10 @@ function buildInitialFiles(doc) {
   ];
 }
 
+/**
+ * Mirrors current Yjs `Y.Text` contents back into `room.files` and `room.code`
+ * prior to saving snapshots or persisting to MongoDB.
+ */
 function syncRoomSnapshot(room) {
   for (const file of room.files) {
     file.content = room.ydoc.getText(`file:${file.name}`).toString();
@@ -288,12 +300,12 @@ function saveRoom(roomId, room) {
     }
   ).then(
     () => {
-      console.log(`💾 Salle ${roomId} sauvegardée (${code.length} caractères)`);
+      console.log(`Salle ${roomId} sauvegardée (${code.length} caractères)`);
       return 'saved';
     },
     (error) => {
       room.dirty = true;
-      console.error(`❌ Sauvegarde de la salle ${roomId} impossible :`, error.message);
+      console.error(`Sauvegarde de la salle ${roomId} impossible :`, error.message);
       return 'error';
     }
   );

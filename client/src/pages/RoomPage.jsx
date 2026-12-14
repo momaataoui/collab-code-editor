@@ -11,6 +11,22 @@ import ConsolePanel from '../components/ConsolePanel.jsx'
 import HistoryPanel from '../components/HistoryPanel.jsx'
 import LanguageSelector from '../components/LanguageSelector.jsx'
 import ParticipantsList from '../components/ParticipantsList.jsx'
+import {
+  BrandIcon,
+  CheckIcon,
+  CloseIcon,
+  CopyIcon,
+  DownloadIcon,
+  FileCodeIcon,
+  HistoryIcon,
+  LogOutIcon,
+  MoonIcon,
+  PlayIcon,
+  PlusIcon,
+  SunIcon,
+  TerminalIcon,
+  UploadIcon,
+} from '../components/Icons.jsx'
 
 const EXTENSION_TO_LANGUAGE = {
   js: 'javascript',
@@ -21,14 +37,18 @@ const EXTENSION_TO_LANGUAGE = {
 
 const SAVE_LABELS = {
   saving: 'Sauvegarde…',
-  saved: '✓ Sauvegardé',
-  error: '⚠ Erreur de sauvegarde',
+  saved: 'Sauvegardé',
+  error: 'Erreur de sauvegarde',
 }
 
 const MIN_SIDEBAR_WIDTH = 180
 const MAX_SIDEBAR_WIDTH = 520
 const DEFAULT_SIDEBAR_WIDTH = 240
 
+/**
+ * Reads the persisted sidebar width from localStorage and clamps it
+ * within [MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH].
+ */
 function readInitialSidebarWidth() {
   const saved = Number(localStorage.getItem('sidebarWidth'))
   if (!Number.isFinite(saved) || saved <= 0) return DEFAULT_SIDEBAR_WIDTH
@@ -452,6 +472,10 @@ function RoomPage() {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
   }
 
+  /**
+   * Computes and clamps the sidebar width from the horizontal pointer position
+   * while reserving at least 240px for the editor column.
+   */
   function updateSidebarWidthFromPointer(clientX) {
     const bodyRect = roomBodyRef.current?.getBoundingClientRect()
     const rightEdge = bodyRect ? bodyRect.right : window.innerWidth
@@ -464,6 +488,7 @@ function RoomPage() {
     setSidebarWidth(nextWidth)
   }
 
+  // Captures pointer events on the separator so dragging remains smooth over Monaco.
   function handleResizePointerDown(event) {
     if (event.button !== 0) return
     event.preventDefault()
@@ -512,38 +537,63 @@ function RoomPage() {
   return (
     <div className="editor-page">
       <header className="topbar">
-        <h1 className="app-title" title={roomName}>
-          Collab Code Editor
-        </h1>
-        <span className="room-badge">
-          Salle : <strong>{roomId}</strong>
-          <button type="button" className="topbar-btn" onClick={handleCopyLink}>
-            {copied ? '✓ Lien copié' : 'Copier le lien'}
-          </button>
-        </span>
-        <span className={`connection-status ${connected ? 'online' : 'offline'}`}>
-          {connected ? '● Connecté' : '● Déconnecté'}
-        </span>
-        <span className={`save-status ${saveStatus}`}>{SAVE_LABELS[saveStatus]}</span>
+        <div className="topbar-left">
+          <div className="topbar-brand">
+            <span className="brand-mark">
+              <BrandIcon size={15} />
+            </span>
+            <h1 className="app-title" title={roomName}>
+              {roomName || 'Collab Code Editor'}
+            </h1>
+          </div>
+
+          <span className="room-badge">
+            <span>Salle</span>
+            <strong>{roomId}</strong>
+            <button
+              type="button"
+              className="topbar-btn room-copy-btn"
+              onClick={handleCopyLink}
+              title="Copier le lien de la salle"
+            >
+              {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+              {copied ? 'Copié' : 'Copier'}
+            </button>
+          </span>
+
+          <div className="status-group">
+            <span className={`connection-status ${connected ? 'online' : 'offline'}`}>
+              <span className="status-dot" aria-hidden="true" />
+              {connected ? 'Connecté' : 'Déconnecté'}
+            </span>
+            {SAVE_LABELS[saveStatus] && (
+              <span className={`save-status ${saveStatus}`}>{SAVE_LABELS[saveStatus]}</span>
+            )}
+          </div>
+        </div>
+
         <div className="topbar-actions">
           <LanguageSelector language={activeLanguage} onChange={handleLanguageChange} />
           {canEdit && (
             <button type="button" className="topbar-btn btn-run" onClick={handleRunCode}>
-              Exécuter ▶
+              <PlayIcon size={12} />
+              Exécuter
             </button>
           )}
           <button
             type="button"
-            className="topbar-btn"
+            className={`topbar-btn ${showHistory ? 'is-active' : ''}`}
             onClick={() => setShowHistory((v) => !v)}
           >
+            <HistoryIcon size={13} />
             Versions
           </button>
           <button
             type="button"
-            className="topbar-btn"
+            className={`topbar-btn ${showConsole ? 'is-active' : ''}`}
             onClick={() => setShowConsole((v) => !v)}
           >
+            <TerminalIcon size={13} />
             Console
           </button>
           <input
@@ -559,16 +609,29 @@ function RoomPage() {
               className="topbar-btn"
               onClick={() => fileInputRef.current?.click()}
             >
+              <UploadIcon size={13} />
               Importer
             </button>
           )}
           <button type="button" className="topbar-btn" onClick={handleDownload}>
+            <DownloadIcon size={13} />
             Télécharger
           </button>
           <button type="button" className="topbar-btn topbar-btn-theme" onClick={handleToggleTheme}>
-            {theme === 'light' ? '🌙 Sombre' : '☀️ Clair'}
+            {theme === 'light' ? (
+              <>
+                <MoonIcon size={13} />
+                Sombre
+              </>
+            ) : (
+              <>
+                <SunIcon size={13} />
+                Clair
+              </>
+            )}
           </button>
           <button type="button" className="topbar-btn topbar-btn-leave" onClick={handleLeave}>
+            <LogOutIcon size={13} />
             Quitter
           </button>
         </div>
@@ -585,6 +648,7 @@ function RoomPage() {
               className="file-tab-name"
               onClick={() => setActiveFileName(f.name)}
             >
+              <FileCodeIcon size={13} />
               {f.name}
             </button>
             {canEdit && files.length > 1 && (
@@ -594,7 +658,7 @@ function RoomPage() {
                 aria-label={`Supprimer ${f.name}`}
                 onClick={() => handleDeleteFile(f.name)}
               >
-                ×
+                <CloseIcon size={12} />
               </button>
             )}
           </div>
@@ -610,15 +674,16 @@ function RoomPage() {
                 maxLength={40}
                 autoFocus
               />
-              <button type="submit" className="topbar-btn">
-                OK
+              <button type="submit" className="topbar-btn" aria-label="Créer le fichier">
+                <CheckIcon size={12} />
               </button>
               <button
                 type="button"
                 className="topbar-btn"
+                aria-label="Annuler"
                 onClick={() => setCreatingFile(false)}
               >
-                ✕
+                <CloseIcon size={12} />
               </button>
             </form>
           ) : (
@@ -627,7 +692,8 @@ function RoomPage() {
               className="topbar-btn file-tab-add"
               onClick={() => setCreatingFile(true)}
             >
-              + Fichier
+              <PlusIcon size={12} />
+              Fichier
             </button>
           ))}
         {role === 'viewer' && <span className="readonly-pill">Lecture seule</span>}

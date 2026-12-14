@@ -24,6 +24,11 @@ const MAX_CHAT_LENGTH = 500;
 const ROOM_ID_REGEX = /^[A-Z0-9]{6}$/;
 const FILE_NAME_REGEX = /^[a-zA-Z0-9._-]{1,40}$/;
 
+/**
+ * Registers all Socket.IO real-time event handlers for collaborative editing:
+ * room join/leave, Yjs CRDT updates, cursor/mouse presence, file management,
+ * version snapshots, role permissions, chat, and shared code execution.
+ */
 export function registerSocketHandlers(io) {
   function saveLater(roomId) {
     scheduleSave(roomId, (status) => {
@@ -64,7 +69,7 @@ export function registerSocketHandlers(io) {
       try {
         room = await getOrLoadRoom(roomId);
       } catch (error) {
-        console.error('❌ Erreur MongoDB pendant join-room :', error.message);
+        console.error('Erreur MongoDB pendant join-room :', error.message);
         socket.emit('room-error', { message: 'Impossible de charger la salle' });
         return;
       }
@@ -103,7 +108,7 @@ export function registerSocketHandlers(io) {
         message: `${effectiveName} a rejoint la salle`,
       });
 
-      console.log(`👋 ${effectiveName} a rejoint la salle ${roomId} (${role})`);
+      console.log(`${effectiveName} a rejoint la salle ${roomId} (${role})`);
     });
 
     socket.on('yjs-update', (data) => {
@@ -120,7 +125,7 @@ export function registerSocketHandlers(io) {
       try {
         applyYjsUpdate(socket.data.roomId, rawUpdate);
       } catch (error) {
-        console.error('❌ Mise à jour Yjs invalide :', error.message);
+        console.error('Mise à jour Yjs invalide :', error.message);
         return;
       }
 
@@ -355,5 +360,5 @@ function leaveCurrentRoom(io, socket) {
       message: `${username} a quitté la salle`,
     });
   }
-  console.log(`🚪 ${username} a quitté la salle ${roomId}`);
+  console.log(`${username} a quitté la salle ${roomId}`);
 }

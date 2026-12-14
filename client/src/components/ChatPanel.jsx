@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { getParticipantColor } from '../utils/colors.js'
+import { getColorIndex } from '../utils/colors.js'
+import { SendIcon } from './Icons.jsx'
 
 // Panneau de discussion en temps réel dans la barre latérale droite.
 function ChatPanel({ messages, currentId, onSendMessage }) {
@@ -29,7 +30,7 @@ function ChatPanel({ messages, currentId, onSendMessage }) {
             <div key={msg.id} className="chat-message">
               <span
                 className="chat-author"
-                style={{ color: getParticipantColor(msg.senderId) }}
+                data-color-index={getColorIndex(msg.senderId)}
               >
                 {msg.username}
                 {msg.senderId === currentId ? ' (vous)' : ''}
@@ -48,8 +49,8 @@ function ChatPanel({ messages, currentId, onSendMessage }) {
           placeholder="Message…"
           maxLength={500}
         />
-        <button type="submit" className="topbar-btn">
-          Envoyer
+        <button type="submit" className="topbar-btn topbar-btn-icon" aria-label="Envoyer">
+          <SendIcon size={13} />
         </button>
       </form>
     </section>

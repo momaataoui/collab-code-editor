@@ -3,6 +3,10 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 
+/**
+ * Executes user-submitted code in an isolated temporary directory with a
+ * sanitized environment, strict execution timeout (5s), and output size cap.
+ */
 const TIMEOUT_MS = 5000;
 const MAX_OUTPUT_CHARS = 16_000;
 
@@ -17,6 +21,9 @@ function sanitizeEnv() {
   return env;
 }
 
+/**
+ * Runs a single command with stdout/stderr capture and timeout enforcement.
+ */
 function runProcess(command, args, cwd) {
   return new Promise((resolve) => {
     const start = Date.now();
@@ -63,7 +70,7 @@ function runProcess(command, args, cwd) {
       clearTimeout(timer);
       resolve({
         stdout,
-        stderr: timedOut ? `${stderr}\n⏱️ Temps limite dépassé (${TIMEOUT_MS / 1000}s)`.trim() : stderr,
+        stderr: timedOut ? `${stderr}\nTemps limite dépassé (${TIMEOUT_MS / 1000}s)`.trim() : stderr,
         exitCode: timedOut ? 124 : code ?? 0,
         timedOut,
         durationMs: Date.now() - start,
@@ -72,6 +79,10 @@ function runProcess(command, args, cwd) {
   });
 }
 
+/**
+ * Runs JavaScript, Python, or Java source code in a temporary directory
+ * and returns `{ stdout, stderr, exitCode, timedOut, durationMs }`.
+ */
 export async function executeCode(language, code) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'collab-run-'));
   try {

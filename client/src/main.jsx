@@ -5,6 +5,7 @@ import './monaco-setup.js' // doit être importé avant l'affichage de l'éditeu
 import './index.css'
 import App from './App.jsx'
 
+// Apply the persisted light/dark theme before first paint to prevent a theme flash.
 document.documentElement.classList.toggle('theme-light', localStorage.getItem('theme') === 'light')
 
 createRoot(document.getElementById('root')).render(

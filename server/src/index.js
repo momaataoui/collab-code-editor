@@ -31,7 +31,7 @@ app.use('/api/rooms', roomsRouter);
 
 // Gestionnaire d'erreurs Express : renvoie toujours du JSON propre en cas d'erreur serveur
 app.use((err, req, res, _next) => {
-  console.error('❌ Erreur API :', err.message);
+  console.error('Erreur API :', err.message);
   res.status(500).json({ message: 'Erreur interne du serveur' });
 });
 
@@ -47,7 +47,7 @@ registerSocketHandlers(io);
 async function start() {
   await connectDB();
   httpServer.listen(PORT, () => {
-    console.log(`🚀 Serveur lancé sur http://localhost:${PORT}`);
+    console.log(`Serveur lancé sur http://localhost:${PORT}`);
   });
 }
 
@@ -57,7 +57,7 @@ let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log('⏳ Arrêt du serveur : sauvegarde des salles en cours…');
+  console.log('Arrêt du serveur : sauvegarde des salles en cours…');
   await saveAllRooms();
   process.exit(0);
 }

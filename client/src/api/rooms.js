@@ -1,5 +1,8 @@
 import { authHeaders } from '../utils/auth.js'
 
+/**
+ * Creates a new collaborative room (attached to the signed-in user when authenticated).
+ */
 export async function createRoom(options = {}) {
   const response = await fetch('/api/rooms', {
     method: 'POST',
@@ -16,6 +19,9 @@ export async function createRoom(options = {}) {
   return data
 }
 
+/**
+ * Retrieves room metadata by its 6-character room ID.
+ */
 export async function getRoom(roomId) {
   const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
     headers: { ...authHeaders() },
@@ -27,6 +33,9 @@ export async function getRoom(roomId) {
   return data
 }
 
+/**
+ * Lists rooms owned by or saved for the currently authenticated user.
+ */
 export async function listMyRooms() {
   const response = await fetch('/api/rooms', {
     headers: { ...authHeaders() },
@@ -38,6 +47,9 @@ export async function listMyRooms() {
   return data.rooms
 }
 
+/**
+ * Permanently deletes a room owned by the authenticated user.
+ */
 export async function deleteRoom(roomId) {
   const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
     method: 'DELETE',
