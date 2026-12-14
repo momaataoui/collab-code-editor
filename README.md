@@ -12,6 +12,10 @@ Plusieurs utilisateurs rejoignent une même salle grâce à un identifiant (ex. 
 - **Chat en temps réel** : messagerie instantanée intégrée à la barre latérale de la salle.
 - **Coloration syntaxique multi-langages** : JavaScript, Python, Java (Monaco Editor embarqué hors ligne).
 - **Thème sombre / clair et interface responsive** : bascule de thème mémorisée et mise en page adaptée aux écrans étroits.
+- **Multi-fichiers et onglets** : création, bascule et suppression de plusieurs fichiers par salle.
+- **Exécution de code isolée et console partagée** : exécution JavaScript, Python et Java dans un dossier temporaire isolé (timeout 5 s) avec sortie diffusée à toute la salle.
+- **Historique des versions** : sauvegarde d'instantanés et restauration d'une version antérieure.
+- **Authentification JWT, tableau de bord et permissions** : accès invité toujours disponible, ou compte connecté pour gérer ses salles sauvegardées et les rôles (`Hôte`, `Éditeur`, `Lecteur`).
 - **Actions rapides** : copier le lien de la salle, importer un fichier (`.js`, `.py`, `.java`, `.txt`), télécharger le code, quitter la salle.
 - **Validation et sécurité** : contrôle du format des identifiants de salle (6 caractères alphanumériques), limitation de création de salles (rate limiting) et vérification d'appartenance à la salle sur Socket.IO.
 - **Sauvegarde automatique MongoDB** : persistance avec debounce et sauvegarde immédiate au départ du dernier participant ou à l'arrêt du serveur.
@@ -98,6 +102,7 @@ npm run build
 | `GET`   | `/api/health`        | État du serveur     | `{ status, database }`                           |
 | `POST`  | `/api/rooms`         | Créer une salle     | `201` `{ roomId }` (ou `429` si limite dépassée) |
 | `GET`   | `/api/rooms/:roomId` | Récupérer une salle | `200` `{ roomId, code, language, ... }`, `400` ou `404` |
+| `DELETE` | `/api/rooms/:roomId` | Supprimer une salle (hôte) | `200` `{ deleted: true }` |
 
 ## Événements Socket.IO
 

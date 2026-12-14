@@ -4,6 +4,7 @@ import express from 'express';
 import cors from 'cors';
 import { Server } from 'socket.io';
 import { connectDB, isDBConnected } from './config/db.js';
+import authRouter from './routes/auth.js';
 import roomsRouter from './routes/rooms.js';
 import { registerSocketHandlers } from './socket/handlers.js';
 import { saveAllRooms } from './socket/roomStore.js';
@@ -24,7 +25,8 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Routes des salles : POST /api/rooms et GET /api/rooms/:roomId
+// Routes d'authentification et des salles
+app.use('/api/auth', authRouter);
 app.use('/api/rooms', roomsRouter);
 
 // Gestionnaire d'erreurs Express : renvoie toujours du JSON propre en cas d'erreur serveur

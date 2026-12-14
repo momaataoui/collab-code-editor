@@ -37,12 +37,14 @@ describe('roomStore', () => {
     addParticipant('TEST01', 'sock-1', 'Alice');
     addParticipant('TEST01', 'sock-2', 'Bob');
     assert.deepEqual(getParticipants('TEST01'), [
-      { id: 'sock-1', username: 'Alice' },
-      { id: 'sock-2', username: 'Bob' },
+      { id: 'sock-1', username: 'Alice', role: 'editor' },
+      { id: 'sock-2', username: 'Bob', role: 'editor' },
     ]);
 
-    // Modification non sauvegardée
-    room.code = 'const x = 2;';
+    // Modification non sauvegardée dans le Y.Doc
+    const yText = room.ydoc.getText('file:main.js');
+    yText.delete(0, yText.length);
+    yText.insert(0, 'const x = 2;');
     room.dirty = true;
 
     // Départ d'Alice : Bob est encore là, la salle reste en mémoire
@@ -54,10 +56,7 @@ describe('roomStore', () => {
     removeParticipant('TEST01', 'sock-2');
     assert.equal(getRoom('TEST01'), undefined);
     assert.equal(updateMock.mock.callCount(), 1);
-    assert.deepEqual(updateMock.mock.calls[0].arguments, [
-      { roomId: 'TEST01' },
-      { code: 'const x = 2;', language: 'javascript' },
-    ]);
+    assert.equal(updateMock.mock.calls[0].arguments[1].code, 'const x = 2;');
   });
 
   it('regroupe plusieurs modifications avec un debounce avant de sauvegarder', async () => {
@@ -72,9 +71,11 @@ describe('roomStore', () => {
     addParticipant('TEST02', 'sock-1', 'Charlie');
 
     const statuses = [];
-    room.code = 'print(1)';
+    const yText = room.ydoc.getText('file:main.py');
+    yText.insert(0, 'print(1)');
     scheduleSave('TEST02', (s) => statuses.push(s));
-    room.code = 'print(2)';
+    yText.delete(0, yText.length);
+    yText.insert(0, 'print(2)');
     scheduleSave('TEST02', (s) => statuses.push(s));
 
     // Pas encore écrit immédiatement
@@ -85,10 +86,8 @@ describe('roomStore', () => {
 
     assert.equal(updateMock.mock.callCount(), 1);
     assert.deepEqual(statuses, ['saved']);
-    assert.deepEqual(updateMock.mock.calls[0].arguments, [
-      { roomId: 'TEST02' },
-      { code: 'print(2)', language: 'python' },
-    ]);
+    assert.equal(updateMock.mock.calls[0].arguments[1].code, 'print(2)');
+    assert.equal(updateMock.mock.calls[0].arguments[1].language, 'python');
 
     removeParticipant('TEST02', 'sock-1');
   });
@@ -109,13 +108,13 @@ describe('roomStore', () => {
     // Client A ajoute " world" à la fin
     const docA = new Y.Doc();
     Y.applyUpdate(docA, baseState);
-    docA.getText('monaco').insert(5, ' world');
+    docA.getText('file:main.js').insert(5, ' world');
     const updateA = Y.encodeStateAsUpdate(docA);
 
     // Client B ajoute "// " au début en parallèle
     const docB = new Y.Doc();
     Y.applyUpdate(docB, baseState);
-    docB.getText('monaco').insert(0, '// ');
+    docB.getText('file:main.js').insert(0, '// ');
     const updateB = Y.encodeStateAsUpdate(docB);
 
     applyYjsUpdate('TEST03', updateA);

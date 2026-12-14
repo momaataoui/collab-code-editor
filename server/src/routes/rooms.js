@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import Room from '../models/Room.js';
+import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { generateRoomId } from '../utils/generateRoomId.js';
 
 const router = Router();
 
-// Code d'erreur renvoyé par MongoDB quand une valeur "unique" existe déjà
 const DUPLICATE_KEY_ERROR = 11000;
 const MAX_ATTEMPTS = 5;
 const ROOM_ID_REGEX = /^[A-Z0-9]{6}$/;
@@ -26,18 +26,47 @@ function isRateLimited(ip) {
   return false;
 }
 
-// POST /api/rooms : crée une nouvelle salle et renvoie son identifiant.
-router.post('/', async (req, res) => {
+// GET /api/rooms : tableau de bord de l'utilisateur connecté
+router.get('/', requireAuth, async (req, res) => {
+  const userId = req.user.sub;
+  const rooms = await Room.find({
+    $or: [{ ownerId: userId }, { [`permissions.${userId}`]: { $exists: true } }],
+  })
+    .select('roomId name language ownerId createdAt updatedAt')
+    .sort({ updatedAt: -1 })
+    .limit(50);
+
+  res.json({
+    rooms: rooms.map((r) => ({
+      roomId: r.roomId,
+      name: r.name,
+      language: r.language,
+      isOwner: Boolean(r.ownerId && r.ownerId.toString() === userId),
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+    })),
+  });
+});
+
+// POST /api/rooms : crée une nouvelle salle (invité ou connecté)
+router.post('/', optionalAuth, async (req, res) => {
   if (isRateLimited(req.ip)) {
     return res.status(429).json({ message: 'Trop de requêtes, veuillez patienter' });
   }
 
-  // Avec plus d'un milliard de combinaisons, un doublon est très rare.
-  // Mais si l'identifiant tiré existe déjà, on en tire simplement un autre.
+  const name = String(req.body?.name ?? 'Salle sans titre').trim().slice(0, 60) || 'Salle sans titre';
+
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     try {
-      const room = await Room.create({ roomId: generateRoomId() });
-      return res.status(201).json({ roomId: room.roomId });
+      const room = await Room.create({
+        roomId: generateRoomId(),
+        name,
+        ownerId: req.user?.sub || null,
+      });
+      return res.status(201).json({
+        roomId: room.roomId,
+        name: room.name,
+      });
     } catch (error) {
       if (error.code !== DUPLICATE_KEY_ERROR) throw error;
     }
@@ -45,27 +74,46 @@ router.post('/', async (req, res) => {
   res.status(500).json({ message: 'Impossible de générer un identifiant unique' });
 });
 
-// GET /api/rooms/:roomId : renvoie une salle (code, langage...) ou 404 si elle n'existe pas.
+// GET /api/rooms/:roomId : renvoie une salle ou 400/404
 router.get('/:roomId', async (req, res) => {
-  // On accepte "k7m2qx" comme "K7M2QX"
   const roomId = req.params.roomId.trim().toUpperCase();
   if (!ROOM_ID_REGEX.test(roomId)) {
     return res.status(400).json({ message: 'Identifiant de salle invalide' });
   }
 
   const room = await Room.findOne({ roomId });
-
   if (!room) {
     return res.status(404).json({ message: 'Salle introuvable' });
   }
 
   res.json({
     roomId: room.roomId,
+    name: room.name,
     code: room.code,
     language: room.language,
     createdAt: room.createdAt,
     updatedAt: room.updatedAt,
   });
+});
+
+// DELETE /api/rooms/:roomId : supprime une salle (hôte uniquement)
+router.delete('/:roomId', requireAuth, async (req, res) => {
+  const roomId = req.params.roomId.trim().toUpperCase();
+  if (!ROOM_ID_REGEX.test(roomId)) {
+    return res.status(400).json({ message: 'Identifiant de salle invalide' });
+  }
+
+  const room = await Room.findOne({ roomId });
+  if (!room) {
+    return res.status(404).json({ message: 'Salle introuvable' });
+  }
+
+  if (!room.ownerId || room.ownerId.toString() !== req.user.sub) {
+    return res.status(403).json({ message: 'Seul le créateur peut supprimer cette salle' });
+  }
+
+  await Room.deleteOne({ _id: room._id });
+  res.json({ deleted: true });
 });
 
 export default router;

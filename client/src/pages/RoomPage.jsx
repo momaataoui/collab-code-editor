@@ -2,55 +2,66 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import * as Y from 'yjs'
 import { socket } from '../socket.js'
+import { getAuthUser, getToken } from '../utils/auth.js'
 import { getColorIndex, getParticipantColor } from '../utils/colors.js'
 import { getUsername } from '../utils/username.js'
+import ChatPanel from '../components/ChatPanel.jsx'
 import CodeEditor from '../components/CodeEditor.jsx'
+import ConsolePanel from '../components/ConsolePanel.jsx'
+import HistoryPanel from '../components/HistoryPanel.jsx'
 import LanguageSelector from '../components/LanguageSelector.jsx'
 import ParticipantsList from '../components/ParticipantsList.jsx'
-import ChatPanel from '../components/ChatPanel.jsx'
-
-const FILE_EXTENSIONS = {
-  javascript: 'js',
-  python: 'py',
-  java: 'java',
-}
 
 const EXTENSION_TO_LANGUAGE = {
   js: 'javascript',
+  mjs: 'javascript',
   py: 'python',
   java: 'java',
 }
 
-// Texte de l'indicateur de sauvegarde selon l'état
 const SAVE_LABELS = {
   saving: 'Sauvegarde…',
   saved: '✓ Sauvegardé',
   error: '⚠ Erreur de sauvegarde',
 }
 
-// Page de la salle de collaboration : /room/:roomId
-// Synchronisation CRDT (Yjs) + curseurs distants + pointeurs souris en temps réel.
 function RoomPage() {
   const { roomId: rawRoomId } = useParams()
   const roomId = rawRoomId.toUpperCase()
   const navigate = useNavigate()
-  const username = getUsername()
+  const username = getAuthUser()?.username || getUsername()
 
-  // status : 'loading' (en attente du serveur), 'ready' (salle chargée) ou 'error'
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
-  const [language, setLanguage] = useState('javascript')
+  const [roomName, setRoomName] = useState('')
+  const [role, setRole] = useState('editor')
+
+  const [files, setFiles] = useState([{ name: 'main.js', language: 'javascript' }])
+  const [activeFileName, setActiveFileName] = useState('main.js')
   const [yText, setYText] = useState(null)
+
   const [participants, setParticipants] = useState([])
   const [connected, setConnected] = useState(false)
   const [socketId, setSocketId] = useState(null)
   const [saveStatus, setSaveStatus] = useState('saved')
   const [copied, setCopied] = useState(false)
+
   const [remoteCursors, setRemoteCursors] = useState({})
   const [remoteMice, setRemoteMice] = useState({})
   const [typingUser, setTypingUser] = useState('')
   const [messages, setMessages] = useState([])
   const [notifications, setNotifications] = useState([])
+
+  const [showConsole, setShowConsole] = useState(false)
+  const [consoleOutput, setConsoleOutput] = useState(null)
+  const [consoleRunning, setConsoleRunning] = useState(null)
+
+  const [showHistory, setShowHistory] = useState(false)
+  const [versions, setVersions] = useState([])
+
+  const [creatingFile, setCreatingFile] = useState(false)
+  const [newFileName, setNewFileName] = useState('')
+
   const [theme, setTheme] = useState(() =>
     localStorage.getItem('theme') === 'light' ? 'light' : 'dark'
   )
@@ -61,36 +72,56 @@ function RoomPage() {
   const fileInputRef = useRef(null)
   const lastMouseEmitRef = useRef(0)
 
+  const canEdit = role === 'host' || role === 'editor'
+  const activeFile = files.find((f) => f.name === activeFileName) || files[0]
+  const activeLanguage = activeFile?.language || 'javascript'
+
   useEffect(() => {
     document.documentElement.classList.toggle('theme-light', theme === 'light')
     localStorage.setItem('theme', theme)
   }, [theme])
 
-  // Connexion à la salle et écoute des événements du serveur
+  // Met à jour yText quand l'utilisateur change d'onglet de fichier
+  useEffect(() => {
+    if (ydocRef.current && activeFile?.name) {
+      setYText(ydocRef.current.getText(`file:${activeFile.name}`))
+    }
+  }, [activeFile?.name])
+
   useEffect(() => {
     if (!username) return
 
     function onConnect() {
       setConnected(true)
       setSocketId(socket.id)
-      socket.emit('join-room', { roomId, username })
+      socket.emit('join-room', {
+        roomId,
+        username,
+        token: getToken(),
+      })
     }
 
     function onDisconnect() {
       setConnected(false)
     }
 
-    // État initial de la salle (ou reconnexion après coupure réseau).
-    // Si un Y.Doc existe déjà, on fusionne les modifications locales faites hors ligne
-    // avec l'état du serveur au lieu d'écraser le document.
     function onRoomState(state) {
+      const nextFiles =
+        Array.isArray(state.files) && state.files.length > 0
+          ? state.files
+          : [{ name: 'main.js', language: state.language || 'javascript' }]
+
+      setRoomName(state.name || roomId)
+      if (state.role) setRole(state.role)
+      setFiles(nextFiles)
+      setVersions(state.versions || [])
+
       if (ydocRef.current) {
         if (state.yjsState) {
           Y.applyUpdate(ydocRef.current, new Uint8Array(state.yjsState), 'remote')
         }
         const mergedUpdate = Y.encodeStateAsUpdate(ydocRef.current)
         socket.emit('yjs-update', { roomId, update: Array.from(mergedUpdate) })
-        setLanguage(state.language)
         setStatus('ready')
         setSaveStatus('saved')
         return
@@ -101,11 +132,10 @@ function RoomPage() {
         Y.applyUpdate(ydoc, new Uint8Array(state.yjsState), 'remote')
       } else if (state.code) {
         ydoc.transact(() => {
-          ydoc.getText('monaco').insert(0, state.code)
+          ydoc.getText(`file:${nextFiles[0].name}`).insert(0, state.code)
         }, 'remote')
       }
 
-      // Chaque frappe locale produit une mise à jour Yjs envoyée au serveur
       ydoc.on('update', (update, origin) => {
         if (origin === 'remote') return
         setSaveStatus('saving')
@@ -115,13 +145,12 @@ function RoomPage() {
       })
 
       ydocRef.current = ydoc
-      setYText(ydoc.getText('monaco'))
-      setLanguage(state.language)
+      setActiveFileName(nextFiles[0].name)
+      setYText(ydoc.getText(`file:${nextFiles[0].name}`))
       setStatus('ready')
       setSaveStatus('saved')
     }
 
-    // Mise à jour CRDT reçue d'un autre participant
     function onRemoteYjsUpdate(data) {
       if (!ydocRef.current || !data?.update) return
       Y.applyUpdate(ydocRef.current, new Uint8Array(data.update), 'remote')
@@ -133,9 +162,44 @@ function RoomPage() {
       }
     }
 
-    function onRemoteLanguageChange(data) {
-      setLanguage(data.language)
-      setSaveStatus('saving')
+    function onFilesUpdate(data) {
+      if (!Array.isArray(data?.files) || data.files.length === 0) return
+      setFiles(data.files)
+      setActiveFileName((prev) =>
+        data.files.some((f) => f.name === prev) ? prev : data.files[0].name
+      )
+    }
+
+    function onRoomSync(data) {
+      if (!ydocRef.current) return
+      if (data.yjsState) {
+        Y.applyUpdate(ydocRef.current, new Uint8Array(data.yjsState), 'remote')
+      }
+      if (Array.isArray(data.files) && data.files.length > 0) {
+        setFiles(data.files)
+        setActiveFileName(data.files[0].name)
+        setYText(ydocRef.current.getText(`file:${data.files[0].name}`))
+      }
+      setSaveStatus('saved')
+    }
+
+    function onVersionsUpdate(data) {
+      if (Array.isArray(data?.versions)) setVersions(data.versions)
+    }
+
+    function onRoleUpdate(data) {
+      if (data?.role) setRole(data.role)
+    }
+
+    function onConsoleRunning(data) {
+      setShowConsole(true)
+      setConsoleRunning(data)
+    }
+
+    function onConsoleOutput(data) {
+      setShowConsole(true)
+      setConsoleRunning(null)
+      setConsoleOutput(data)
     }
 
     function onRemoteCursorChange(data) {
@@ -146,6 +210,7 @@ function RoomPage() {
           username: data.username,
           colorIndex: getColorIndex(data.id),
           position: data.position,
+          fileName: data.fileName,
         },
       }))
     }
@@ -207,7 +272,12 @@ function RoomPage() {
     socket.on('disconnect', onDisconnect)
     socket.on('room-state', onRoomState)
     socket.on('yjs-update', onRemoteYjsUpdate)
-    socket.on('language-change', onRemoteLanguageChange)
+    socket.on('files-update', onFilesUpdate)
+    socket.on('room-sync', onRoomSync)
+    socket.on('versions-update', onVersionsUpdate)
+    socket.on('role-update', onRoleUpdate)
+    socket.on('console-running', onConsoleRunning)
+    socket.on('console-output', onConsoleOutput)
     socket.on('cursor-change', onRemoteCursorChange)
     socket.on('mouse-move', onRemoteMouseMove)
     socket.on('participants-update', onParticipantsUpdate)
@@ -225,7 +295,12 @@ function RoomPage() {
       socket.off('disconnect', onDisconnect)
       socket.off('room-state', onRoomState)
       socket.off('yjs-update', onRemoteYjsUpdate)
-      socket.off('language-change', onRemoteLanguageChange)
+      socket.off('files-update', onFilesUpdate)
+      socket.off('room-sync', onRoomSync)
+      socket.off('versions-update', onVersionsUpdate)
+      socket.off('role-update', onRoleUpdate)
+      socket.off('console-running', onConsoleRunning)
+      socket.off('console-output', onConsoleOutput)
       socket.off('cursor-change', onRemoteCursorChange)
       socket.off('mouse-move', onRemoteMouseMove)
       socket.off('participants-update', onParticipantsUpdate)
@@ -238,9 +313,13 @@ function RoomPage() {
   }, [roomId, username])
 
   function handleLanguageChange(newLanguage) {
-    setLanguage(newLanguage)
+    if (!canEdit) return
     setSaveStatus('saving')
-    socket.emit('language-change', { roomId, language: newLanguage })
+    socket.emit('language-change', {
+      roomId,
+      fileName: activeFile?.name,
+      language: newLanguage,
+    })
   }
 
   async function handleCopyLink() {
@@ -249,12 +328,12 @@ function RoomPage() {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      // Presse-papiers indisponible (ex. contexte non sécurisé)
+      // Presse-papiers indisponible
     }
   }
 
   function handleCursorChange(position) {
-    socket.emit('cursor-change', { roomId, position })
+    socket.emit('cursor-change', { roomId, position, fileName: activeFile?.name })
   }
 
   function handleMouseMove(event) {
@@ -270,14 +349,40 @@ function RoomPage() {
     socket.emit('mouse-move', { roomId, x, y })
   }
 
+  function handleRunCode() {
+    if (!canEdit || !yText) return
+    setShowConsole(true)
+    socket.emit('run-code', {
+      roomId,
+      language: activeLanguage,
+      code: yText.toString(),
+    })
+  }
+
+  function handleCreateFile(event) {
+    event.preventDefault()
+    const name = newFileName.trim()
+    if (!name || !canEdit) return
+    const ext = name.split('.').pop()?.toLowerCase()
+    const language = EXTENSION_TO_LANGUAGE[ext] || activeLanguage
+    socket.emit('file-create', { roomId, name, language })
+    setNewFileName('')
+    setCreatingFile(false)
+    setActiveFileName(name)
+  }
+
+  function handleDeleteFile(name) {
+    if (!canEdit || files.length <= 1) return
+    socket.emit('file-delete', { roomId, name })
+  }
+
   function handleDownload() {
     const currentCode = yText ? yText.toString() : ''
-    const ext = FILE_EXTENSIONS[language] ?? 'txt'
     const blob = new Blob([currentCode], { type: 'text/plain;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `code-${roomId}.${ext}`
+    link.download = activeFile?.name || `code-${roomId}.txt`
     link.click()
     URL.revokeObjectURL(url)
   }
@@ -285,18 +390,17 @@ function RoomPage() {
   async function handleImportFile(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file || !yText) return
+    if (!file || !yText || !canEdit) return
 
     const content = await file.text()
     if (content.length > 100_000) return
 
     const ext = file.name.split('.').pop()?.toLowerCase()
     const detectedLang = EXTENSION_TO_LANGUAGE[ext]
-    if (detectedLang && detectedLang !== language) {
+    if (detectedLang && detectedLang !== activeLanguage) {
       handleLanguageChange(detectedLang)
     }
 
-    // Origine 'import' : met à jour Monaco ET déclenche l'envoi Yjs aux autres
     yText.doc.transact(() => {
       yText.delete(0, yText.length)
       yText.insert(0, content)
@@ -305,6 +409,19 @@ function RoomPage() {
 
   function handleSendMessage(text) {
     socket.emit('chat-message', { roomId, text })
+  }
+
+  function handlePermissionChange(targetSocketId, nextRole) {
+    socket.emit('permission-change', { roomId, targetSocketId, role: nextRole })
+  }
+
+  function handleSaveVersion(label) {
+    socket.emit('version-save', { roomId, label })
+  }
+
+  function handleRestoreVersion(versionId) {
+    socket.emit('version-restore', { roomId, versionId })
+    setShowHistory(false)
   }
 
   function handleToggleTheme() {
@@ -332,10 +449,16 @@ function RoomPage() {
     return <p className="page-message">Connexion à la salle…</p>
   }
 
+  const visibleCursors = Object.values(remoteCursors).filter(
+    (c) => !c.fileName || c.fileName === activeFile?.name
+  )
+
   return (
     <div className="editor-page">
       <header className="topbar">
-        <h1 className="app-title">Collab Code Editor</h1>
+        <h1 className="app-title" title={roomName}>
+          Collab Code Editor
+        </h1>
         <span className="room-badge">
           Salle : <strong>{roomId}</strong>
           <button type="button" className="topbar-btn" onClick={handleCopyLink}>
@@ -347,7 +470,26 @@ function RoomPage() {
         </span>
         <span className={`save-status ${saveStatus}`}>{SAVE_LABELS[saveStatus]}</span>
         <div className="topbar-actions">
-          <LanguageSelector language={language} onChange={handleLanguageChange} />
+          <LanguageSelector language={activeLanguage} onChange={handleLanguageChange} />
+          {canEdit && (
+            <button type="button" className="topbar-btn btn-run" onClick={handleRunCode}>
+              Exécuter ▶
+            </button>
+          )}
+          <button
+            type="button"
+            className="topbar-btn"
+            onClick={() => setShowHistory((v) => !v)}
+          >
+            Versions
+          </button>
+          <button
+            type="button"
+            className="topbar-btn"
+            onClick={() => setShowConsole((v) => !v)}
+          >
+            Console
+          </button>
           <input
             ref={fileInputRef}
             type="file"
@@ -355,13 +497,15 @@ function RoomPage() {
             hidden
             onChange={handleImportFile}
           />
-          <button
-            type="button"
-            className="topbar-btn"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            Importer
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className="topbar-btn"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Importer
+            </button>
+          )}
           <button type="button" className="topbar-btn" onClick={handleDownload}>
             Télécharger
           </button>
@@ -374,58 +518,140 @@ function RoomPage() {
         </div>
       </header>
 
-      <div className="room-body">
-        <main className="editor-area" ref={editorAreaRef} onMouseMove={handleMouseMove}>
-          <CodeEditor
-            language={language}
-            theme={theme === 'light' ? 'vs' : 'vs-dark'}
-            yText={yText}
-            onCursorChange={handleCursorChange}
-            remoteCursors={Object.values(remoteCursors)}
-          />
-          {notifications.length > 0 && (
-            <div className="toast-container" aria-live="polite">
-              {notifications.map((n) => (
-                <div key={n.id} className="toast">
-                  {n.message}
-                </div>
-              ))}
-            </div>
-          )}
-          {Object.values(remoteMice).map((mouse) => (
-            <div
-              key={mouse.id}
-              className="remote-mouse"
-              style={{
-                left: `${mouse.x * 100}%`,
-                top: `${mouse.y * 100}%`,
-              }}
+      <div className="file-tabs">
+        {files.map((f) => (
+          <div
+            key={f.name}
+            className={`file-tab ${f.name === activeFile?.name ? 'active' : ''}`}
+          >
+            <button
+              type="button"
+              className="file-tab-name"
+              onClick={() => setActiveFileName(f.name)}
             >
-              <svg
-                className="remote-mouse-arrow"
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
+              {f.name}
+            </button>
+            {canEdit && files.length > 1 && (
+              <button
+                type="button"
+                className="file-tab-close"
+                aria-label={`Supprimer ${f.name}`}
+                onClick={() => handleDeleteFile(f.name)}
               >
-                <path
-                  d="M1 1l5 13 2.2-4.8L13 7 1 1z"
-                  fill={mouse.color}
-                  stroke="#1e1e1e"
-                  strokeWidth="1.2"
-                />
-              </svg>
-              <span className="remote-mouse-label" style={{ background: mouse.color }}>
-                {mouse.username}
-              </span>
-            </div>
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+        {canEdit &&
+          (creatingFile ? (
+            <form className="file-tab-form" onSubmit={handleCreateFile}>
+              <input
+                type="text"
+                value={newFileName}
+                onChange={(e) => setNewFileName(e.target.value)}
+                placeholder="utils.js"
+                maxLength={40}
+                autoFocus
+              />
+              <button type="submit" className="topbar-btn">
+                OK
+              </button>
+              <button
+                type="button"
+                className="topbar-btn"
+                onClick={() => setCreatingFile(false)}
+              >
+                ✕
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              className="topbar-btn file-tab-add"
+              onClick={() => setCreatingFile(true)}
+            >
+              + Fichier
+            </button>
           ))}
-        </main>
+        {role === 'viewer' && <span className="readonly-pill">Lecture seule</span>}
+      </div>
+
+      <div className="room-body">
+        <div className="editor-column">
+          <main className="editor-area" ref={editorAreaRef} onMouseMove={handleMouseMove}>
+            <CodeEditor
+              language={activeLanguage}
+              theme={theme === 'light' ? 'vs' : 'vs-dark'}
+              readOnly={!canEdit}
+              yText={yText}
+              onCursorChange={handleCursorChange}
+              remoteCursors={visibleCursors}
+            />
+            {notifications.length > 0 && (
+              <div className="toast-container" aria-live="polite">
+                {notifications.map((n) => (
+                  <div key={n.id} className="toast">
+                    {n.message}
+                  </div>
+                ))}
+              </div>
+            )}
+            {showHistory && (
+              <HistoryPanel
+                versions={versions}
+                canEdit={canEdit}
+                onSaveVersion={handleSaveVersion}
+                onRestoreVersion={handleRestoreVersion}
+                onClose={() => setShowHistory(false)}
+              />
+            )}
+            {Object.values(remoteMice).map((mouse) => (
+              <div
+                key={mouse.id}
+                className="remote-mouse"
+                style={{
+                  left: `${mouse.x * 100}%`,
+                  top: `${mouse.y * 100}%`,
+                }}
+              >
+                <svg
+                  className="remote-mouse-arrow"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M1 1l5 13 2.2-4.8L13 7 1 1z"
+                    fill={mouse.color}
+                    stroke="#1e1e1e"
+                    strokeWidth="1.2"
+                  />
+                </svg>
+                <span className="remote-mouse-label" style={{ background: mouse.color }}>
+                  {mouse.username}
+                </span>
+              </div>
+            ))}
+          </main>
+          {showConsole && (
+            <ConsolePanel
+              output={consoleOutput}
+              running={consoleRunning}
+              onClose={() => setShowConsole(false)}
+              onClear={() => setConsoleOutput(null)}
+            />
+          )}
+        </div>
+
         <aside className="sidebar">
           <ParticipantsList
             participants={participants}
             currentId={socketId}
+            currentRole={role}
             typingUser={typingUser}
+            onPermissionChange={handlePermissionChange}
           />
           <ChatPanel
             messages={messages}

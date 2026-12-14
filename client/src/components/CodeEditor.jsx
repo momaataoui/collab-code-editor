@@ -2,13 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import Editor from '@monaco-editor/react'
 
 // Composant qui affiche Monaco Editor synchronisé avec un Y.Text (CRDT Yjs).
-// - language       : langage utilisé pour la coloration syntaxique
-// - yText          : instance Y.Text partagée via Yjs
-// - onCursorChange : fonction appelée quand le curseur local se déplace
-// - remoteCursors  : liste des curseurs distants [{ id, username, colorIndex, position }]
 function CodeEditor({
   language,
   theme = 'vs-dark',
+  readOnly = false,
   yText,
   onCursorChange,
   remoteCursors = [],
@@ -173,6 +170,7 @@ function CodeEditor({
         automaticLayout: true,
         tabSize: 2,
         scrollBeyondLastLine: false,
+        readOnly,
       }}
     />
   )

@@ -1,24 +1,51 @@
-// Fonctions qui appellent l'API REST du backend pour les salles.
-// Grâce au proxy de Vite (vite.config.js), "/api/..." est transmis au backend (port 5000).
+import { authHeaders } from '../utils/auth.js'
 
-// Crée une salle. Renvoie { roomId: "K7M2QX" }.
-export async function createRoom() {
-  const res = await fetch('/api/rooms', { method: 'POST' })
-  if (!res.ok) {
-    throw new Error('Impossible de créer la salle')
+export async function createRoom(options = {}) {
+  const response = await fetch('/api/rooms', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(),
+    },
+    body: JSON.stringify(options),
+  })
+  const data = await response.json()
+  if (!response.ok) {
+    throw new Error(data.message || 'Impossible de créer la salle')
   }
-  return res.json()
+  return data
 }
 
-// Récupère une salle par son identifiant. Renvoie { roomId, code, language, ... }.
-// Lance l'erreur "Salle introuvable" si elle n'existe pas (code 404).
 export async function getRoom(roomId) {
-  const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`)
-  if (res.status === 404) {
-    throw new Error('Salle introuvable')
+  const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
+    headers: { ...authHeaders() },
+  })
+  const data = await response.json()
+  if (!response.ok) {
+    throw new Error(data.message || 'Salle introuvable')
   }
-  if (!res.ok) {
-    throw new Error('Impossible de charger la salle')
+  return data
+}
+
+export async function listMyRooms() {
+  const response = await fetch('/api/rooms', {
+    headers: { ...authHeaders() },
+  })
+  const data = await response.json()
+  if (!response.ok) {
+    throw new Error(data.message || 'Impossible de charger vos salles')
   }
-  return res.json()
+  return data.rooms
+}
+
+export async function deleteRoom(roomId) {
+  const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
+    method: 'DELETE',
+    headers: { ...authHeaders() },
+  })
+  const data = await response.json()
+  if (!response.ok) {
+    throw new Error(data.message || 'Impossible de supprimer la salle')
+  }
+  return data
 }

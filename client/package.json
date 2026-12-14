@@ -1,5 +1,5 @@
 {
-  "name": "client",
+  "name": "collab-code-editor-client",
   "private": true,
   "version": "0.0.0",
   "type": "module",
