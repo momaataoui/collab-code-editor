@@ -164,3 +164,10 @@ En rejoignant une salle, l'état est chargé depuis MongoDB. L'indicateur « Sau
 - [x] Étape 4 — Socket.IO et collaboration
 - [x] Étape 5 — Sauvegarde MongoDB
 - [x] Étape 6 — Tests automatisés, CRDT Yjs, curseurs/souris et présentation
+
+## Auteurs
+
+- **MAATAOUI BELABBES Mohammed**
+- **SAHRAOUI Youness**
+
+*Encadré par M. JARRAR Abdessamad — ENSA Berrechid, Génie Informatique (Semestre 9).*
